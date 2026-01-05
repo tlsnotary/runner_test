@@ -49,6 +49,14 @@ jobs:
 
               let (browser, mut handler) = Browser::launch(
                   BrowserConfig::builder()
+                      .args(&[
+                          "--headless",
+                          "--no-sandbox",
+                          "--disable-dev-shm-usage",
+                          "--disable-gpu",
+                          "--disable-cache",
+                          "--disable-application-cache",
+                      ])
                       .build()
                       .map_err(|e| format!("Config error: {}", e))?
               ).await?;
