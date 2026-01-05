@@ -13,6 +13,14 @@ on:
         required: true
         default: 'dev'
         type: string
+      mode:
+        description: 'Benchmark mode'
+        required: true
+        default: 'quick'
+        type: choice
+        options:
+          - quick
+          - precise
 
 jobs:
   benchmark-both-commits:
@@ -60,23 +68,64 @@ jobs:
         run: |
           sudo ./bin/runner setup
 
-      - name: Run benchmark for ${{ github.event.inputs.commit1 }}
+      - name: Run NATIVE benchmark for ${{ github.event.inputs.commit1 }} (${{ github.event.inputs.mode }} mode)
         working-directory: tlsn-commit1/crates/harness
         run: |
-          ./bin/runner bench --config bench.toml --samples 1 --samples-override
+          if [ "${{ github.event.inputs.mode }}" == "quick" ]; then
+            echo "Running quick native benchmark (bench.toml only)..."
+            ./bin/runner bench --config bench.toml
+          else
+            echo "Running precise native benchmarks (all configs)..."
+            ./bin/runner bench --config bench.toml
+            cat metrics.csv > metrics-all.csv
+            ./bin/runner bench --config bench_bandwidth_sweep.toml
+            tail -n +2 metrics.csv >> metrics-all.csv
+            ./bin/runner bench --config bench_download_sweep.toml
+            tail -n +2 metrics.csv >> metrics-all.csv
+            ./bin/runner bench --config bench_latency_sweep.toml
+            tail -n +2 metrics.csv >> metrics-all.csv
+            mv metrics-all.csv metrics.csv
+          fi
 
-      - name: Display benchmark results for ${{ github.event.inputs.commit1 }}
-        working-directory: tlsn-commit1/crates/harness
-        run: |
-          echo "=== Benchmark Results for ${{ github.event.inputs.commit1 }} ==="
-          cat metrics.csv
-
-      - name: Save results for ${{ github.event.inputs.commit1 }}
+      - name: Save native results for ${{ github.event.inputs.commit1 }}
         run: |
           mkdir -p /tmp/benchmark-results
-          cp tlsn-commit1/crates/harness/metrics.csv /tmp/benchmark-results/commit1-metrics.csv
+          cp tlsn-commit1/crates/harness/metrics.csv /tmp/benchmark-results/commit1-native-metrics.csv
 
-      - name: Cleanup network
+      - name: Cleanup network after native
+        working-directory: tlsn-commit1/crates/harness
+        run: |
+          sudo ./bin/runner clean
+
+      - name: Setup network for browser
+        working-directory: tlsn-commit1/crates/harness
+        run: |
+          sudo ./bin/runner setup
+
+      - name: Run BROWSER benchmark for ${{ github.event.inputs.commit1 }} (${{ github.event.inputs.mode }} mode)
+        working-directory: tlsn-commit1/crates/harness
+        run: |
+          if [ "${{ github.event.inputs.mode }}" == "quick" ]; then
+            echo "Running quick browser benchmark (bench.toml only)..."
+            ./bin/runner bench --target browser --config bench.toml
+          else
+            echo "Running precise browser benchmarks (all configs)..."
+            ./bin/runner bench --target browser --config bench.toml
+            cat metrics.csv > metrics-all.csv
+            ./bin/runner bench --target browser --config bench_bandwidth_sweep.toml
+            tail -n +2 metrics.csv >> metrics-all.csv
+            ./bin/runner bench --target browser --config bench_download_sweep.toml
+            tail -n +2 metrics.csv >> metrics-all.csv
+            ./bin/runner bench --target browser --config bench_latency_sweep.toml
+            tail -n +2 metrics.csv >> metrics-all.csv
+            mv metrics-all.csv metrics.csv
+          fi
+
+      - name: Save browser results for ${{ github.event.inputs.commit1 }}
+        run: |
+          cp tlsn-commit1/crates/harness/metrics.csv /tmp/benchmark-results/commit1-browser-metrics.csv
+
+      - name: Cleanup network after browser
         working-directory: tlsn-commit1/crates/harness
         run: |
           sudo ./bin/runner clean
@@ -104,36 +153,124 @@ jobs:
         run: |
           sudo ./bin/runner setup
 
-      - name: Run benchmark for ${{ github.event.inputs.commit2 }}
+      - name: Run NATIVE benchmark for ${{ github.event.inputs.commit2 }} (${{ github.event.inputs.mode }} mode)
         working-directory: tlsn-commit2/crates/harness
         run: |
-          ./bin/runner bench --config bench.toml --samples 1 --samples-override
+          if [ "${{ github.event.inputs.mode }}" == "quick" ]; then
+            echo "Running quick native benchmark (bench.toml only)..."
+            ./bin/runner bench --config bench.toml
+          else
+            echo "Running precise native benchmarks (all configs)..."
+            ./bin/runner bench --config bench.toml
+            cat metrics.csv > metrics-all.csv
+            ./bin/runner bench --config bench_bandwidth_sweep.toml
+            tail -n +2 metrics.csv >> metrics-all.csv
+            ./bin/runner bench --config bench_download_sweep.toml
+            tail -n +2 metrics.csv >> metrics-all.csv
+            ./bin/runner bench --config bench_latency_sweep.toml
+            tail -n +2 metrics.csv >> metrics-all.csv
+            mv metrics-all.csv metrics.csv
+          fi
 
-      - name: Display benchmark results for ${{ github.event.inputs.commit2 }}
+      - name: Save native results for ${{ github.event.inputs.commit2 }}
+        run: |
+          cp tlsn-commit2/crates/harness/metrics.csv /tmp/benchmark-results/commit2-native-metrics.csv
+
+      - name: Cleanup network after native
         working-directory: tlsn-commit2/crates/harness
         run: |
-          echo "=== Benchmark Results for ${{ github.event.inputs.commit2 }} ==="
-          cat metrics.csv
+          sudo ./bin/runner clean
 
-      - name: Save results for ${{ github.event.inputs.commit2 }}
+      - name: Setup network for browser
+        working-directory: tlsn-commit2/crates/harness
         run: |
-          cp tlsn-commit2/crates/harness/metrics.csv /tmp/benchmark-results/commit2-metrics.csv
+          sudo ./bin/runner setup
 
-      - name: Cleanup network
+      - name: Run BROWSER benchmark for ${{ github.event.inputs.commit2 }} (${{ github.event.inputs.mode }} mode)
+        working-directory: tlsn-commit2/crates/harness
+        run: |
+          if [ "${{ github.event.inputs.mode }}" == "quick" ]; then
+            echo "Running quick browser benchmark (bench.toml only)..."
+            ./bin/runner bench --target browser --config bench.toml
+          else
+            echo "Running precise browser benchmarks (all configs)..."
+            ./bin/runner bench --target browser --config bench.toml
+            cat metrics.csv > metrics-all.csv
+            ./bin/runner bench --target browser --config bench_bandwidth_sweep.toml
+            tail -n +2 metrics.csv >> metrics-all.csv
+            ./bin/runner bench --target browser --config bench_download_sweep.toml
+            tail -n +2 metrics.csv >> metrics-all.csv
+            ./bin/runner bench --target browser --config bench_latency_sweep.toml
+            tail -n +2 metrics.csv >> metrics-all.csv
+            mv metrics-all.csv metrics.csv
+          fi
+
+      - name: Save browser results for ${{ github.event.inputs.commit2 }}
+        run: |
+          cp tlsn-commit2/crates/harness/metrics.csv /tmp/benchmark-results/commit2-browser-metrics.csv
+
+      - name: Cleanup network after browser
         if: always()
         working-directory: tlsn-commit2/crates/harness
         run: |
           sudo ./bin/runner clean
 
-      # Upload both results
-      - name: Upload benchmark results for ${{ github.event.inputs.commit1 }}
+      # Upload all results
+      - name: Upload native benchmark results for ${{ github.event.inputs.commit1 }}
         uses: actions/upload-artifact@v4
         with:
-          name: benchmark-${{ github.event.inputs.commit1 }}
-          path: /tmp/benchmark-results/commit1-metrics.csv
+          name: benchmark-${{ github.event.inputs.commit1 }}-native
+          path: /tmp/benchmark-results/commit1-native-metrics.csv
 
-      - name: Upload benchmark results for ${{ github.event.inputs.commit2 }}
+      - name: Upload browser benchmark results for ${{ github.event.inputs.commit1 }}
         uses: actions/upload-artifact@v4
         with:
-          name: benchmark-${{ github.event.inputs.commit2 }}
-          path: /tmp/benchmark-results/commit2-metrics.csv
+          name: benchmark-${{ github.event.inputs.commit1 }}-browser
+          path: /tmp/benchmark-results/commit1-browser-metrics.csv
+
+      - name: Upload native benchmark results for ${{ github.event.inputs.commit2 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-${{ github.event.inputs.commit2 }}-native
+          path: /tmp/benchmark-results/commit2-native-metrics.csv
+
+      - name: Upload browser benchmark results for ${{ github.event.inputs.commit2 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-${{ github.event.inputs.commit2 }}-browser
+          path: /tmp/benchmark-results/commit2-browser-metrics.csv
+
+      # Analyze results
+      - name: Checkout this repo for analyze.py
+        uses: actions/checkout@v4
+        with:
+          path: runner_test
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python dependencies
+        run: pip install pandas scipy
+
+      - name: Analyze NATIVE benchmarks
+        run: |
+          echo "## Native Benchmark Analysis" >> $GITHUB_STEP_SUMMARY
+          python3 runner_test/analyze.py \
+            /tmp/benchmark-results/commit1-native-metrics.csv \
+            /tmp/benchmark-results/commit2-native-metrics.csv \
+            --mode ${{ github.event.inputs.mode }} \
+            --commit1 "${{ github.event.inputs.commit1 }} (native)" \
+            --commit2 "${{ github.event.inputs.commit2 }} (native)"
+
+      - name: Analyze BROWSER benchmarks
+        run: |
+          echo "---" >> $GITHUB_STEP_SUMMARY
+          echo "## Browser Benchmark Analysis" >> $GITHUB_STEP_SUMMARY
+          python3 runner_test/analyze.py \
+            /tmp/benchmark-results/commit1-browser-metrics.csv \
+            /tmp/benchmark-results/commit2-browser-metrics.csv \
+            --mode ${{ github.event.inputs.mode }} \
+            --commit1 "${{ github.event.inputs.commit1 }} (browser)" \
+            --commit2 "${{ github.event.inputs.commit2 }} (browser)"
