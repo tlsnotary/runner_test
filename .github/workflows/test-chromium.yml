@@ -14,12 +14,17 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y chromium iproute2 iptables
+          sudo apt-get install -y wget gnupg iproute2 iptables
+          # Install Google Chrome (deb package, not snap)
+          wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | sudo apt-key add -
+          sudo sh -c 'echo "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main" >> /etc/apt/sources.list.d/google-chrome.list'
+          sudo apt-get update
+          sudo apt-get install -y google-chrome-stable
 
-      - name: Test chromium binary exists
+      - name: Test chrome binary exists
         run: |
-          which chromium
-          chromium --version
+          which google-chrome-stable || which chromium || which chromium-browser
+          google-chrome-stable --version
 
       - name: Create minimal Rust test
         run: |

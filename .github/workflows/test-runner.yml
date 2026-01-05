@@ -32,12 +32,12 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            clang \
-            build-essential \
-            chromium \
-            iproute2 \
-            iptables
+          sudo apt-get install -y wget gnupg clang build-essential iproute2 iptables
+          # Install Google Chrome (deb package, not snap)
+          wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | sudo apt-key add -
+          sudo sh -c 'echo "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main" >> /etc/apt/sources.list.d/google-chrome.list'
+          sudo apt-get update
+          sudo apt-get install -y google-chrome-stable
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
