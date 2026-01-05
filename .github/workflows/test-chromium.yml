@@ -26,6 +26,11 @@ jobs:
           which google-chrome-stable || which chromium || which chromium-browser
           google-chrome-stable --version
 
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
       - name: Create minimal Rust test
         run: |
           cargo new --bin chromium-test
