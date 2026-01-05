@@ -1,4 +1,4 @@
-name: Test Self-Hosted Runner
+name: TLSNotary Benchmark
 
 on:
   push:
@@ -8,29 +8,74 @@ on:
   workflow_dispatch:
 
 jobs:
-  test-runner:
+  benchmark:
     runs-on: [self-hosted-ghr, size-l-x64]
+    timeout-minutes: 60
 
     steps:
-      - name: Checkout code
+      - name: Checkout tlsn repository
         uses: actions/checkout@v4
+        with:
+          repository: tlsnotary/tlsn
+          ref: dev
 
-      - name: Hello World
-        run: |
-          echo "Hello World from self-hosted runner!"
-          echo "Runner size: size-l-x64 (8C/16G)"
-          echo "Architecture: x86-64"
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
 
-      - name: System Information
+      - name: Install Rust nightly
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache cargo registry
+        uses: actions/cache@v3
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Install wasm-pack
         run: |
-          echo "=== System Information ==="
-          uname -a
-          echo ""
-          echo "=== CPU Info ==="
-          nproc
-          echo ""
-          echo "=== Memory Info ==="
-          free -h
-          echo ""
-          echo "=== Disk Space ==="
-          df -h /
+          cargo install --git https://github.com/rustwasm/wasm-pack.git --rev 32e52ca
+
+      - name: Build harness
+        working-directory: crates/harness
+        run: |
+          chmod +x build.sh
+          ./build.sh
+
+      - name: Setup network
+        working-directory: crates/harness
+        run: |
+          sudo ./bin/runner setup
+
+      - name: Run benchmark (cable, 1 sample)
+        working-directory: crates/harness
+        run: |
+          ./bin/runner bench --config bench.toml --samples 1 --samples-override
+
+      - name: Display benchmark results
+        working-directory: crates/harness
+        run: |
+          echo "=== Benchmark Results ==="
+          cat metrics.csv
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v3
+        with:
+          name: benchmark-results
+          path: crates/harness/metrics.csv
+
+      - name: Cleanup network
+        if: always()
+        working-directory: crates/harness
+        run: |
+          sudo ./bin/runner clean
