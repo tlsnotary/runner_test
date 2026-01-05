@@ -1,0 +1,75 @@
+name: Test Chromium Connection
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  test-chromium:
+    runs-on: [self-hosted-ghr, size-l-x64]
+    timeout-minutes: 10
+
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y chromium iproute2 iptables
+
+      - name: Test chromium binary exists
+        run: |
+          which chromium
+          chromium --version
+
+      - name: Create minimal Rust test
+        run: |
+          cargo new --bin chromium-test
+          cd chromium-test
+          cargo add chromiumoxide tokio --features tokio/full
+
+      - name: Write test program
+        run: |
+          cat > chromium-test/src/main.rs << 'EOF'
+          use chromiumoxide::browser::{Browser, BrowserConfig};
+
+          #[tokio::main]
+          async fn main() -> Result<(), Box<dyn std::error::Error>> {
+              println!("Attempting to launch chromium...");
+
+              let (browser, mut handler) = Browser::launch(
+                  BrowserConfig::builder()
+                      .build()
+                      .map_err(|e| format!("Config error: {}", e))?
+              ).await?;
+
+              println!("✅ Browser launched successfully!");
+
+              let handle = tokio::task::spawn(async move {
+                  while let Some(h) = handler.next().await {
+                      if let Err(e) = h {
+                          eprintln!("Handler error: {:?}", e);
+                      }
+                  }
+              });
+
+              println!("Creating new page...");
+              let page = browser.new_page("about:blank").await?;
+              println!("✅ Page created successfully!");
+
+              println!("Getting page title...");
+              let title = page.get_title().await?;
+              println!("✅ Page title: {:?}", title);
+
+              println!("All tests passed! Browser is working correctly.");
+
+              drop(browser);
+              handle.await?;
+
+              Ok(())
+          }
+          EOF
+
+      - name: Run chromium test
+        run: |
+          cd chromium-test
+          cargo run --release
