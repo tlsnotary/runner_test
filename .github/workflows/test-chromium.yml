@@ -35,12 +35,13 @@ jobs:
         run: |
           cargo new --bin chromium-test
           cd chromium-test
-          cargo add chromiumoxide tokio --features tokio/full
+          cargo add chromiumoxide tokio futures --features tokio/full
 
       - name: Write test program
         run: |
           cat > chromium-test/src/main.rs << 'EOF'
           use chromiumoxide::browser::{Browser, BrowserConfig};
+          use futures::StreamExt;
 
           #[tokio::main]
           async fn main() -> Result<(), Box<dyn std::error::Error>> {
