@@ -37,15 +37,7 @@ jobs:
           targets: wasm32-unknown-unknown
           components: rust-src
 
-      - name: Cache wasm-pack
-        id: cache-wasm-pack
-        uses: actions/cache@v4
-        with:
-          path: ~/.cargo/bin/wasm-pack
-          key: wasm-pack-32e52ca
-
       - name: Install wasm-pack
-        if: steps.cache-wasm-pack.outputs.cache-hit != 'true'
         run: |
           cargo install --git https://github.com/rustwasm/wasm-pack.git --rev 32e52ca
 
