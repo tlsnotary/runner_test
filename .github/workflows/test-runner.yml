@@ -1,23 +1,30 @@
-name: TLSNotary Benchmark
+name: TLSNotary Benchmark Comparison
 
 on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
   workflow_dispatch:
+    inputs:
+      commit1:
+        description: 'First commit/branch/tag (baseline)'
+        required: true
+        default: 'main'
+        type: string
+      commit2:
+        description: 'Second commit/branch/tag (comparison)'
+        required: true
+        default: 'dev'
+        type: string
 
 jobs:
-  benchmark:
+  benchmark-commit1:
     runs-on: [self-hosted-ghr, size-l-x64]
     timeout-minutes: 60
 
     steps:
-      - name: Checkout tlsn repository
+      - name: Checkout tlsn at ${{ github.event.inputs.commit1 }}
         uses: actions/checkout@v4
         with:
           repository: tlsnotary/tlsn
-          ref: dev
+          ref: ${{ github.event.inputs.commit1 }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -57,7 +64,7 @@ jobs:
         run: |
           sudo ./bin/runner setup
 
-      - name: Run benchmark (cable, 1 sample)
+      - name: Run benchmark
         working-directory: crates/harness
         run: |
           ./bin/runner bench --config bench.toml --samples 1 --samples-override
@@ -65,13 +72,86 @@ jobs:
       - name: Display benchmark results
         working-directory: crates/harness
         run: |
-          echo "=== Benchmark Results ==="
+          echo "=== Benchmark Results for ${{ github.event.inputs.commit1 }} ==="
           cat metrics.csv
 
       - name: Upload benchmark results
         uses: actions/upload-artifact@v4
         with:
-          name: benchmark-results
+          name: benchmark-${{ github.event.inputs.commit1 }}
+          path: crates/harness/metrics.csv
+
+      - name: Cleanup network
+        if: always()
+        working-directory: crates/harness
+        run: |
+          sudo ./bin/runner clean
+
+  benchmark-commit2:
+    needs: benchmark-commit1
+    runs-on: [self-hosted-ghr, size-l-x64]
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout tlsn at ${{ github.event.inputs.commit2 }}
+        uses: actions/checkout@v4
+        with:
+          repository: tlsnotary/tlsn
+          ref: ${{ github.event.inputs.commit2 }}
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Install Rust nightly
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Install wasm-pack
+        run: |
+          cargo install --git https://github.com/rustwasm/wasm-pack.git --rev 32e52ca
+
+      - name: Build harness
+        working-directory: crates/harness
+        run: |
+          chmod +x build.sh
+          ./build.sh
+
+      - name: Setup network
+        working-directory: crates/harness
+        run: |
+          sudo ./bin/runner setup
+
+      - name: Run benchmark
+        working-directory: crates/harness
+        run: |
+          ./bin/runner bench --config bench.toml --samples 1 --samples-override
+
+      - name: Display benchmark results
+        working-directory: crates/harness
+        run: |
+          echo "=== Benchmark Results for ${{ github.event.inputs.commit2 }} ==="
+          cat metrics.csv
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-${{ github.event.inputs.commit2 }}
           path: crates/harness/metrics.csv
 
       - name: Cleanup network
