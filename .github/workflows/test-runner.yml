@@ -36,11 +36,8 @@ jobs:
             clang \
             build-essential \
             chromium \
-            xvfb \
-            libgbm1 \
-            libnss3 \
-            libxss1 \
-            libasound2
+            iproute2 \
+            iptables
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
