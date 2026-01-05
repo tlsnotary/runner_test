@@ -35,21 +35,23 @@ jobs:
         uses: dtolnay/rust-toolchain@nightly
         with:
           targets: wasm32-unknown-unknown
+          components: rust-src
 
-      - name: Cache cargo registry
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "crates/harness -> target"
+          shared-key: tlsn-harness
+
+      - name: Cache wasm-pack
+        id: cache-wasm-pack
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.cargo/bin/
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-
+          path: ~/.cargo/bin/wasm-pack
+          key: wasm-pack-32e52ca
 
       - name: Install wasm-pack
+        if: steps.cache-wasm-pack.outputs.cache-hit != 'true'
         run: |
           cargo install --git https://github.com/rustwasm/wasm-pack.git --rev 32e52ca
 
@@ -108,21 +110,23 @@ jobs:
         uses: dtolnay/rust-toolchain@nightly
         with:
           targets: wasm32-unknown-unknown
+          components: rust-src
 
-      - name: Cache cargo registry
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "crates/harness -> target"
+          shared-key: tlsn-harness
+
+      - name: Cache wasm-pack
+        id: cache-wasm-pack
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.cargo/bin/
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-
+          path: ~/.cargo/bin/wasm-pack
+          key: wasm-pack-32e52ca
 
       - name: Install wasm-pack
+        if: steps.cache-wasm-pack.outputs.cache-hit != 'true'
         run: |
           cargo install --git https://github.com/rustwasm/wasm-pack.git --rev 32e52ca
 
