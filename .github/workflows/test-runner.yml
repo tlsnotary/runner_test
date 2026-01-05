@@ -1,0 +1,36 @@
+name: Test Self-Hosted Runner
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  test-runner:
+    runs-on: [self-hosted-ghr, size-l-x64]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Hello World
+        run: |
+          echo "Hello World from self-hosted runner!"
+          echo "Runner size: size-l-x64 (8C/16G)"
+          echo "Architecture: x86-64"
+
+      - name: System Information
+        run: |
+          echo "=== System Information ==="
+          uname -a
+          echo ""
+          echo "=== CPU Info ==="
+          nproc
+          echo ""
+          echo "=== Memory Info ==="
+          free -h
+          echo ""
+          echo "=== Disk Space ==="
+          df -h /
