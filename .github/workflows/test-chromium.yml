@@ -49,7 +49,7 @@ jobs:
 
               let (browser, mut handler) = Browser::launch(
                   BrowserConfig::builder()
-                      .args(&[
+                      .args(vec![
                           "--headless",
                           "--no-sandbox",
                           "--disable-dev-shm-usage",
