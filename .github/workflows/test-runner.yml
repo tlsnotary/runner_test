@@ -26,6 +26,11 @@ jobs:
           repository: tlsnotary/tlsn
           ref: ${{ github.event.inputs.commit1 }}
 
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang build-essential
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -100,6 +105,11 @@ jobs:
         with:
           repository: tlsnotary/tlsn
           ref: ${{ github.event.inputs.commit2 }}
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang build-essential
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
