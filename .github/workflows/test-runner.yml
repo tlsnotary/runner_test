@@ -97,16 +97,6 @@ jobs:
           mkdir -p /tmp/benchmark-results
           cp tlsn-commit1/crates/harness/metrics.csv /tmp/benchmark-results/commit1-native-metrics.csv
 
-      - name: Cleanup network after native
-        working-directory: tlsn-commit1/crates/harness
-        run: |
-          sudo ./bin/runner clean
-
-      - name: Setup network for browser
-        working-directory: tlsn-commit1/crates/harness
-        run: |
-          sudo ./bin/runner setup
-
       - name: Run BROWSER benchmark for ${{ github.event.inputs.commit1 }} (${{ github.event.inputs.mode }} mode)
         working-directory: tlsn-commit1/crates/harness
         run: |
@@ -130,11 +120,6 @@ jobs:
         run: |
           cp tlsn-commit1/crates/harness/metrics.csv /tmp/benchmark-results/commit1-browser-metrics.csv
 
-      - name: Cleanup network after browser
-        working-directory: tlsn-commit1/crates/harness
-        run: |
-          sudo ./bin/runner clean
-
       - name: Clean build artifacts
         run: |
           rm -rf tlsn-commit1
@@ -152,11 +137,6 @@ jobs:
         run: |
           chmod +x build.sh
           ./build.sh
-
-      - name: Setup network
-        working-directory: tlsn-commit2/crates/harness
-        run: |
-          sudo ./bin/runner setup
 
       - name: Run NATIVE benchmark for ${{ github.event.inputs.commit2 }} (${{ github.event.inputs.mode }} mode)
         working-directory: tlsn-commit2/crates/harness
@@ -181,16 +161,6 @@ jobs:
         run: |
           cp tlsn-commit2/crates/harness/metrics.csv /tmp/benchmark-results/commit2-native-metrics.csv
 
-      - name: Cleanup network after native
-        working-directory: tlsn-commit2/crates/harness
-        run: |
-          sudo ./bin/runner clean
-
-      - name: Setup network for browser
-        working-directory: tlsn-commit2/crates/harness
-        run: |
-          sudo ./bin/runner setup
-
       - name: Run BROWSER benchmark for ${{ github.event.inputs.commit2 }} (${{ github.event.inputs.mode }} mode)
         working-directory: tlsn-commit2/crates/harness
         run: |
@@ -213,12 +183,6 @@ jobs:
       - name: Save browser results for ${{ github.event.inputs.commit2 }}
         run: |
           cp tlsn-commit2/crates/harness/metrics.csv /tmp/benchmark-results/commit2-browser-metrics.csv
-
-      - name: Cleanup network after browser
-        if: always()
-        working-directory: tlsn-commit2/crates/harness
-        run: |
-          sudo ./bin/runner clean
 
       # Upload all results
       - name: Upload native benchmark results for ${{ github.event.inputs.commit1 }}
@@ -279,3 +243,9 @@ jobs:
             --mode ${{ github.event.inputs.mode }} \
             --commit1 "${{ github.event.inputs.commit1 }} (browser)" \
             --commit2 "${{ github.event.inputs.commit2 }} (browser)"
+
+      - name: Cleanup network
+        if: always()
+        working-directory: tlsn-commit2/crates/harness
+        run: |
+          sudo ./bin/runner clean
