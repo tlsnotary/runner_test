@@ -32,7 +32,15 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang build-essential chromium
+          sudo apt-get install -y \
+            clang \
+            build-essential \
+            chromium \
+            xvfb \
+            libgbm1 \
+            libnss3 \
+            libxss1 \
+            libasound2
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
