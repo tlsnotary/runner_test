@@ -107,16 +107,16 @@ jobs:
         run: |
           if [ "${{ github.event.inputs.mode }}" == "quick" ]; then
             echo "Running quick browser benchmark (bench.toml only)..."
-            ./bin/runner bench --target browser --config bench.toml
+            ./bin/runner --target browser bench --config bench.toml
           else
             echo "Running precise browser benchmarks (all configs)..."
-            ./bin/runner bench --target browser --config bench.toml
+            ./bin/runner --target browser bench --config bench.toml
             cat metrics.csv > metrics-all.csv
-            ./bin/runner bench --target browser --config bench_bandwidth_sweep.toml
+            ./bin/runner --target browser bench --config bench_bandwidth_sweep.toml
             tail -n +2 metrics.csv >> metrics-all.csv
-            ./bin/runner bench --target browser --config bench_download_sweep.toml
+            ./bin/runner --target browser bench --config bench_download_sweep.toml
             tail -n +2 metrics.csv >> metrics-all.csv
-            ./bin/runner bench --target browser --config bench_latency_sweep.toml
+            ./bin/runner --target browser bench --config bench_latency_sweep.toml
             tail -n +2 metrics.csv >> metrics-all.csv
             mv metrics-all.csv metrics.csv
           fi
@@ -191,16 +191,16 @@ jobs:
         run: |
           if [ "${{ github.event.inputs.mode }}" == "quick" ]; then
             echo "Running quick browser benchmark (bench.toml only)..."
-            ./bin/runner bench --target browser --config bench.toml
+            ./bin/runner --target browser bench --config bench.toml
           else
             echo "Running precise browser benchmarks (all configs)..."
-            ./bin/runner bench --target browser --config bench.toml
+            ./bin/runner --target browser bench --config bench.toml
             cat metrics.csv > metrics-all.csv
-            ./bin/runner bench --target browser --config bench_bandwidth_sweep.toml
+            ./bin/runner --target browser bench --config bench_bandwidth_sweep.toml
             tail -n +2 metrics.csv >> metrics-all.csv
-            ./bin/runner bench --target browser --config bench_download_sweep.toml
+            ./bin/runner --target browser bench --config bench_download_sweep.toml
             tail -n +2 metrics.csv >> metrics-all.csv
-            ./bin/runner bench --target browser --config bench_latency_sweep.toml
+            ./bin/runner --target browser bench --config bench_latency_sweep.toml
             tail -n +2 metrics.csv >> metrics-all.csv
             mv metrics-all.csv metrics.csv
           fi
