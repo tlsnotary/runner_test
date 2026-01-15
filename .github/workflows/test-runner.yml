@@ -9,9 +9,9 @@ on:
         default: 'debug-chrome-startup'
         type: string
       commit2:
-        description: 'Second commit/branch/tag (comparison - from tlsnotary/tlsn)'
+        description: 'Second commit/branch/tag (comparison - from themighty1/tlsn)'
         required: true
-        default: 'v0.1.0-alpha.14'
+        default: 'main'
         type: string
       mode:
         description: 'Benchmark mode'
@@ -170,7 +170,7 @@ jobs:
       - name: Checkout tlsn at ${{ github.event.inputs.commit2 }}
         uses: actions/checkout@v4
         with:
-          repository: tlsnotary/tlsn
+          repository: themighty1/tlsn
           ref: ${{ github.event.inputs.commit2 }}
           path: tlsn-commit2
 
@@ -281,7 +281,7 @@ jobs:
       - name: Checkout tlsn at ${{ github.event.inputs.commit2 }}
         uses: actions/checkout@v4
         with:
-          repository: tlsnotary/tlsn
+          repository: themighty1/tlsn
           ref: ${{ github.event.inputs.commit2 }}
           path: tlsn-commit2
 
