@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       commit1:
-        description: 'First commit/branch/tag (baseline)'
+        description: 'First commit/branch/tag (baseline - from themighty1/tlsn)'
         required: true
-        default: 'v0.1.0-alpha.13'
+        default: 'debug-chrome-startup'
         type: string
       commit2:
-        description: 'Second commit/branch/tag (comparison)'
+        description: 'Second commit/branch/tag (comparison - from tlsnotary/tlsn)'
         required: true
         default: 'v0.1.0-alpha.14'
         type: string
@@ -62,7 +62,7 @@ jobs:
       - name: Checkout tlsn at ${{ github.event.inputs.commit1 }}
         uses: actions/checkout@v4
         with:
-          repository: tlsnotary/tlsn
+          repository: themighty1/tlsn
           ref: ${{ github.event.inputs.commit1 }}
           path: tlsn-commit1
 

@@ -2,8 +2,6 @@ name: Test Chromium Connection
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
 
 jobs:
   test-chromium:
