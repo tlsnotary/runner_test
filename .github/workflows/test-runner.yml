@@ -6,12 +6,12 @@ on:
       commit1:
         description: 'First commit/branch/tag (baseline)'
         required: true
-        default: 'alpha-13'
+        default: 'v0.1.0-alpha.13'
         type: string
       commit2:
         description: 'Second commit/branch/tag (comparison)'
         required: true
-        default: 'alpha-14'
+        default: 'v0.1.0-alpha.14'
         type: string
       mode:
         description: 'Benchmark mode'
