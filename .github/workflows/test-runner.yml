@@ -54,7 +54,11 @@ jobs:
         run: |
           cargo install --git https://github.com/rustwasm/wasm-pack.git --rev 32e52ca
 
-      # Benchmark commit1
+      # ===================================================================
+      # BROWSER BENCHMARKS (both commits)
+      # ===================================================================
+
+      # Browser benchmark for commit1
       - name: Checkout tlsn at ${{ github.event.inputs.commit1 }}
         uses: actions/checkout@v4
         with:
@@ -72,6 +76,179 @@ jobs:
         working-directory: tlsn-commit1/crates/harness
         run: |
           sudo ./bin/runner setup
+
+      - name: Debug Chrome setup before browser benchmark
+        run: |
+          echo "=== Chrome Binary Check ==="
+          which google-chrome-stable || which chromium || which chromium-browser || echo "No chrome found!"
+          google-chrome-stable --version || chromium --version || echo "Cannot get version"
+
+          echo ""
+          echo "=== Network Namespace Check ==="
+          sudo ip netns list
+
+          echo ""
+          echo "=== Test Chrome in netns ==="
+          NETNS=$(sudo ip netns list | head -1 | awk '{print $1}')
+          echo "Using netns: $NETNS"
+
+          echo ""
+          echo "=== Checking chrome detection in harness ==="
+          cd tlsn-commit1/crates/harness
+          sudo ip netns exec $NETNS google-chrome-stable --version || echo "Chrome not accessible in netns"
+
+          echo ""
+          echo "=== Test simple chrome launch in netns ==="
+          timeout 10 sudo ip netns exec $NETNS google-chrome-stable \
+            --headless --no-sandbox --disable-gpu --remote-debugging-port=9222 \
+            about:blank &
+          CHROME_PID=$!
+          sleep 3
+          ps aux | grep chrome | grep -v grep || echo "Chrome process not running"
+          kill $CHROME_PID 2>/dev/null || true
+
+          echo ""
+          echo "=== Runner info command ==="
+          ./bin/runner --target browser info || echo "Runner info failed"
+
+      - name: Run BROWSER benchmark for ${{ github.event.inputs.commit1 }} (${{ github.event.inputs.mode }} mode)
+        working-directory: tlsn-commit1/crates/harness
+        run: |
+          echo "=== Environment Check ==="
+          echo "PATH: $PATH"
+          echo "DISPLAY: ${DISPLAY:-not set}"
+          echo "HOME: $HOME"
+          env | grep -i chrome || echo "No chrome env vars"
+
+          echo ""
+          echo "=== Starting Browser Benchmark ==="
+          export RUST_LOG=debug
+          export RUST_BACKTRACE=1
+
+          if [ "${{ github.event.inputs.mode }}" == "quick" ]; then
+            echo "Running quick browser benchmark (bench.toml only)..."
+            ./bin/runner --target browser bench --config bench.toml 2>&1 | tee /tmp/browser-bench.log || {
+              echo "Browser benchmark FAILED! Last 50 lines of output:"
+              tail -50 /tmp/browser-bench.log
+              exit 1
+            }
+          else
+            echo "Running precise browser benchmarks (all configs)..."
+            ./bin/runner --target browser bench --config bench.toml 2>&1 | tee /tmp/browser-bench.log || {
+              echo "Browser benchmark FAILED! Last 50 lines of output:"
+              tail -50 /tmp/browser-bench.log
+              exit 1
+            }
+            cat metrics.csv > metrics-all.csv
+            ./bin/runner --target browser bench --config bench_bandwidth_sweep.toml 2>&1
+            tail -n +2 metrics.csv >> metrics-all.csv
+            ./bin/runner --target browser bench --config bench_download_sweep.toml 2>&1
+            tail -n +2 metrics.csv >> metrics-all.csv
+            ./bin/runner --target browser bench --config bench_latency_sweep.toml 2>&1
+            tail -n +2 metrics.csv >> metrics-all.csv
+            mv metrics-all.csv metrics.csv
+          fi
+
+      - name: Save browser results for ${{ github.event.inputs.commit1 }}
+        run: |
+          mkdir -p /tmp/benchmark-results
+          cp tlsn-commit1/crates/harness/metrics.csv /tmp/benchmark-results/commit1-browser-metrics.csv
+
+      - name: Upload browser benchmark logs for commit1
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-bench-log-commit1
+          path: /tmp/browser-bench.log
+          if-no-files-found: ignore
+
+      - name: Clean build artifacts
+        run: |
+          rm -rf tlsn-commit1
+
+      # Browser benchmark for commit2
+      - name: Checkout tlsn at ${{ github.event.inputs.commit2 }}
+        uses: actions/checkout@v4
+        with:
+          repository: tlsnotary/tlsn
+          ref: ${{ github.event.inputs.commit2 }}
+          path: tlsn-commit2
+
+      - name: Build harness for ${{ github.event.inputs.commit2 }}
+        working-directory: tlsn-commit2/crates/harness
+        run: |
+          chmod +x build.sh
+          ./build.sh
+
+      - name: Run BROWSER benchmark for ${{ github.event.inputs.commit2 }} (${{ github.event.inputs.mode }} mode)
+        working-directory: tlsn-commit2/crates/harness
+        run: |
+          echo "=== Environment Check ==="
+          echo "PATH: $PATH"
+          env | grep -i chrome || echo "No chrome env vars"
+
+          echo ""
+          echo "=== Starting Browser Benchmark ==="
+          export RUST_LOG=debug
+          export RUST_BACKTRACE=1
+
+          if [ "${{ github.event.inputs.mode }}" == "quick" ]; then
+            echo "Running quick browser benchmark (bench.toml only)..."
+            ./bin/runner --target browser bench --config bench.toml 2>&1 | tee /tmp/browser-bench2.log || {
+              echo "Browser benchmark FAILED! Last 50 lines of output:"
+              tail -50 /tmp/browser-bench2.log
+              exit 1
+            }
+          else
+            echo "Running precise browser benchmarks (all configs)..."
+            ./bin/runner --target browser bench --config bench.toml 2>&1 | tee /tmp/browser-bench2.log || {
+              echo "Browser benchmark FAILED! Last 50 lines of output:"
+              tail -50 /tmp/browser-bench2.log
+              exit 1
+            }
+            cat metrics.csv > metrics-all.csv
+            ./bin/runner --target browser bench --config bench_bandwidth_sweep.toml 2>&1
+            tail -n +2 metrics.csv >> metrics-all.csv
+            ./bin/runner --target browser bench --config bench_download_sweep.toml 2>&1
+            tail -n +2 metrics.csv >> metrics-all.csv
+            ./bin/runner --target browser bench --config bench_latency_sweep.toml 2>&1
+            tail -n +2 metrics.csv >> metrics-all.csv
+            mv metrics-all.csv metrics.csv
+          fi
+
+      - name: Save browser results for ${{ github.event.inputs.commit2 }}
+        run: |
+          cp tlsn-commit2/crates/harness/metrics.csv /tmp/benchmark-results/commit2-browser-metrics.csv
+
+      - name: Upload browser benchmark logs for commit2
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-bench-log-commit2
+          path: /tmp/browser-bench2.log
+          if-no-files-found: ignore
+
+      - name: Clean build artifacts
+        run: |
+          rm -rf tlsn-commit2
+
+      # ===================================================================
+      # NATIVE BENCHMARKS (both commits)
+      # ===================================================================
+
+      # Native benchmark for commit1
+      - name: Checkout tlsn at ${{ github.event.inputs.commit1 }}
+        uses: actions/checkout@v4
+        with:
+          repository: tlsnotary/tlsn
+          ref: ${{ github.event.inputs.commit1 }}
+          path: tlsn-commit1
+
+      - name: Build harness for ${{ github.event.inputs.commit1 }}
+        working-directory: tlsn-commit1/crates/harness
+        run: |
+          chmod +x build.sh
+          ./build.sh
 
       - name: Run NATIVE benchmark for ${{ github.event.inputs.commit1 }} (${{ github.event.inputs.mode }} mode)
         working-directory: tlsn-commit1/crates/harness
@@ -94,37 +271,13 @@ jobs:
 
       - name: Save native results for ${{ github.event.inputs.commit1 }}
         run: |
-          mkdir -p /tmp/benchmark-results
           cp tlsn-commit1/crates/harness/metrics.csv /tmp/benchmark-results/commit1-native-metrics.csv
-
-      - name: Run BROWSER benchmark for ${{ github.event.inputs.commit1 }} (${{ github.event.inputs.mode }} mode)
-        working-directory: tlsn-commit1/crates/harness
-        run: |
-          if [ "${{ github.event.inputs.mode }}" == "quick" ]; then
-            echo "Running quick browser benchmark (bench.toml only)..."
-            ./bin/runner --target browser bench --config bench.toml
-          else
-            echo "Running precise browser benchmarks (all configs)..."
-            ./bin/runner --target browser bench --config bench.toml
-            cat metrics.csv > metrics-all.csv
-            ./bin/runner --target browser bench --config bench_bandwidth_sweep.toml
-            tail -n +2 metrics.csv >> metrics-all.csv
-            ./bin/runner --target browser bench --config bench_download_sweep.toml
-            tail -n +2 metrics.csv >> metrics-all.csv
-            ./bin/runner --target browser bench --config bench_latency_sweep.toml
-            tail -n +2 metrics.csv >> metrics-all.csv
-            mv metrics-all.csv metrics.csv
-          fi
-
-      - name: Save browser results for ${{ github.event.inputs.commit1 }}
-        run: |
-          cp tlsn-commit1/crates/harness/metrics.csv /tmp/benchmark-results/commit1-browser-metrics.csv
 
       - name: Clean build artifacts
         run: |
           rm -rf tlsn-commit1
 
-      # Benchmark commit2
+      # Native benchmark for commit2
       - name: Checkout tlsn at ${{ github.event.inputs.commit2 }}
         uses: actions/checkout@v4
         with:
@@ -161,28 +314,9 @@ jobs:
         run: |
           cp tlsn-commit2/crates/harness/metrics.csv /tmp/benchmark-results/commit2-native-metrics.csv
 
-      - name: Run BROWSER benchmark for ${{ github.event.inputs.commit2 }} (${{ github.event.inputs.mode }} mode)
-        working-directory: tlsn-commit2/crates/harness
-        run: |
-          if [ "${{ github.event.inputs.mode }}" == "quick" ]; then
-            echo "Running quick browser benchmark (bench.toml only)..."
-            ./bin/runner --target browser bench --config bench.toml
-          else
-            echo "Running precise browser benchmarks (all configs)..."
-            ./bin/runner --target browser bench --config bench.toml
-            cat metrics.csv > metrics-all.csv
-            ./bin/runner --target browser bench --config bench_bandwidth_sweep.toml
-            tail -n +2 metrics.csv >> metrics-all.csv
-            ./bin/runner --target browser bench --config bench_download_sweep.toml
-            tail -n +2 metrics.csv >> metrics-all.csv
-            ./bin/runner --target browser bench --config bench_latency_sweep.toml
-            tail -n +2 metrics.csv >> metrics-all.csv
-            mv metrics-all.csv metrics.csv
-          fi
-
-      - name: Save browser results for ${{ github.event.inputs.commit2 }}
-        run: |
-          cp tlsn-commit2/crates/harness/metrics.csv /tmp/benchmark-results/commit2-browser-metrics.csv
+      # ===================================================================
+      # UPLOAD RESULTS & ANALYSIS
+      # ===================================================================
 
       # Upload all results
       - name: Upload native benchmark results for ${{ github.event.inputs.commit1 }}
