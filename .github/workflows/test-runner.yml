@@ -240,7 +240,7 @@ jobs:
       - name: Checkout tlsn at ${{ github.event.inputs.commit1 }}
         uses: actions/checkout@v4
         with:
-          repository: tlsnotary/tlsn
+          repository: themighty1/tlsn
           ref: ${{ github.event.inputs.commit1 }}
           path: tlsn-commit1
 
