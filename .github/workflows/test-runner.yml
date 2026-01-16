@@ -58,6 +58,20 @@ jobs:
       # BROWSER BENCHMARKS (both commits)
       # ===================================================================
 
+      - name: Kill any lingering Chrome processes from previous runs
+        run: |
+          echo "Checking for lingering Chrome processes..."
+          CHROME_PIDS=$(pgrep -f "google-chrome-stable|chromium" || true)
+          if [ -n "$CHROME_PIDS" ]; then
+            echo "Found Chrome processes: $CHROME_PIDS"
+            echo "Killing Chrome processes..."
+            sudo pkill -9 -f "google-chrome-stable|chromium" || true
+            sleep 2
+            echo "Chrome processes killed"
+          else
+            echo "No Chrome processes found"
+          fi
+
       # Browser benchmark for commit1
       - name: Checkout tlsn at ${{ github.event.inputs.commit1 }}
         uses: actions/checkout@v4
@@ -165,6 +179,20 @@ jobs:
       - name: Clean build artifacts
         run: |
           rm -rf tlsn-commit1
+
+      - name: Kill any lingering Chrome processes before commit2
+        run: |
+          echo "Checking for lingering Chrome processes..."
+          CHROME_PIDS=$(pgrep -f "google-chrome-stable|chromium" || true)
+          if [ -n "$CHROME_PIDS" ]; then
+            echo "Found Chrome processes: $CHROME_PIDS"
+            echo "Killing Chrome processes..."
+            sudo pkill -9 -f "google-chrome-stable|chromium" || true
+            sleep 2
+            echo "Chrome processes killed"
+          else
+            echo "No Chrome processes found"
+          fi
 
       # Browser benchmark for commit2
       - name: Checkout tlsn at ${{ github.event.inputs.commit2 }}
