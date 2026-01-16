@@ -206,7 +206,7 @@ jobs:
         working-directory: tlsn-commit2/crates/harness
         run: |
           chmod +x build.sh
-          ./build.sh
+          ./build.sh debug
 
       - name: Run BROWSER benchmark for ${{ github.event.inputs.commit2 }} (${{ github.event.inputs.mode }} mode)
         working-directory: tlsn-commit2/crates/harness
@@ -317,7 +317,7 @@ jobs:
         working-directory: tlsn-commit2/crates/harness
         run: |
           chmod +x build.sh
-          ./build.sh
+          ./build.sh debug
 
       - name: Run NATIVE benchmark for ${{ github.event.inputs.commit2 }} (${{ github.event.inputs.mode }} mode)
         working-directory: tlsn-commit2/crates/harness
