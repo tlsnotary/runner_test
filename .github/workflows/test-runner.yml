@@ -140,8 +140,8 @@ jobs:
           export RUST_BACKTRACE=1
 
           if [ "${{ github.event.inputs.mode }}" == "quick" ]; then
-            echo "Running quick browser benchmark (bench.toml only)..."
-            ./bin/runner --target browser bench --config bench.toml 2>&1 | tee /tmp/browser-bench.log || {
+            echo "Running quick browser benchmark (bench_minimal.toml only)..."
+            ./bin/runner --target browser bench --config bench_minimal.toml 2>&1 | tee /tmp/browser-bench.log || {
               echo "Browser benchmark FAILED! Last 50 lines of output:"
               tail -50 /tmp/browser-bench.log
               exit 1
@@ -221,8 +221,8 @@ jobs:
           export RUST_BACKTRACE=1
 
           if [ "${{ github.event.inputs.mode }}" == "quick" ]; then
-            echo "Running quick browser benchmark (bench.toml only)..."
-            ./bin/runner --target browser bench --config bench.toml 2>&1 | tee /tmp/browser-bench2.log || {
+            echo "Running quick browser benchmark (bench_minimal.toml only)..."
+            ./bin/runner --target browser bench --config bench_minimal.toml 2>&1 | tee /tmp/browser-bench2.log || {
               echo "Browser benchmark FAILED! Last 50 lines of output:"
               tail -50 /tmp/browser-bench2.log
               exit 1
@@ -282,8 +282,8 @@ jobs:
         working-directory: tlsn-commit1/crates/harness
         run: |
           if [ "${{ github.event.inputs.mode }}" == "quick" ]; then
-            echo "Running quick native benchmark (bench.toml only)..."
-            ./bin/runner bench --config bench.toml
+            echo "Running quick native benchmark (bench_minimal.toml only)..."
+            ./bin/runner bench --config bench_minimal.toml
           else
             echo "Running precise native benchmarks (all configs)..."
             ./bin/runner bench --config bench.toml
@@ -323,8 +323,8 @@ jobs:
         working-directory: tlsn-commit2/crates/harness
         run: |
           if [ "${{ github.event.inputs.mode }}" == "quick" ]; then
-            echo "Running quick native benchmark (bench.toml only)..."
-            ./bin/runner bench --config bench.toml
+            echo "Running quick native benchmark (bench_minimal.toml only)..."
+            ./bin/runner bench --config bench_minimal.toml
           else
             echo "Running precise native benchmarks (all configs)..."
             ./bin/runner bench --config bench.toml
