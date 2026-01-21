@@ -164,6 +164,18 @@ jobs:
             mv metrics-all.csv metrics.csv
           fi
 
+      - name: Kill orphaned processes in namespaces after commit1 browser benchmark
+        if: always()
+        run: |
+          echo "Killing any orphaned processes in network namespaces..."
+          for ns in tlsn-ns0 tlsn-ns1 tlsn-nsapp; do
+            if sudo ip netns list | grep -q "^$ns"; then
+              echo "Cleaning namespace: $ns"
+              sudo ip netns pids $ns 2>/dev/null | xargs -r sudo kill -9 2>/dev/null || true
+            fi
+          done
+          echo "Namespace cleanup complete"
+
       - name: Save browser results for ${{ github.event.inputs.commit1 }}
         run: |
           mkdir -p /tmp/benchmark-results
@@ -245,6 +257,18 @@ jobs:
             tail -n +2 metrics.csv >> metrics-all.csv
             mv metrics-all.csv metrics.csv
           fi
+
+      - name: Kill orphaned processes in namespaces after commit2 browser benchmark
+        if: always()
+        run: |
+          echo "Killing any orphaned processes in network namespaces..."
+          for ns in tlsn-ns0 tlsn-ns1 tlsn-nsapp; do
+            if sudo ip netns list | grep -q "^$ns"; then
+              echo "Cleaning namespace: $ns"
+              sudo ip netns pids $ns 2>/dev/null | xargs -r sudo kill -9 2>/dev/null || true
+            fi
+          done
+          echo "Namespace cleanup complete"
 
       - name: Save browser results for ${{ github.event.inputs.commit2 }}
         run: |
