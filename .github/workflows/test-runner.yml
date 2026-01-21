@@ -146,6 +146,7 @@ jobs:
               tail -50 /tmp/browser-bench.log
               exit 1
             }
+            echo "Runner exited successfully"
           else
             echo "Running precise browser benchmarks (all configs)..."
             ./bin/runner --target browser bench --config bench.toml 2>&1 | tee /tmp/browser-bench.log || {
@@ -227,6 +228,7 @@ jobs:
               tail -50 /tmp/browser-bench2.log
               exit 1
             }
+            echo "Runner exited successfully"
           else
             echo "Running precise browser benchmarks (all configs)..."
             ./bin/runner --target browser bench --config bench.toml 2>&1 | tee /tmp/browser-bench2.log || {
