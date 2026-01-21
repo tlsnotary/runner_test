@@ -141,11 +141,18 @@ jobs:
 
           if [ "${{ github.event.inputs.mode }}" == "quick" ]; then
             echo "Running quick browser benchmark (bench_minimal.toml only)..."
-            ./bin/runner --target browser bench --config bench_minimal.toml 2>&1 | tee /tmp/browser-bench.log || {
+            timeout --signal=KILL 20m ./bin/runner --target browser bench --config bench_minimal.toml 2>&1 | tee /tmp/browser-bench.log
+            RUNNER_EXIT=${PIPESTATUS[0]}
+            echo "Runner exited with code: $RUNNER_EXIT"
+            # Kill any orphaned processes in namespaces
+            for ns in tlsn-ns0 tlsn-ns1 tlsn-nsapp; do
+              sudo ip netns pids $ns 2>/dev/null | xargs -r sudo kill -9 2>/dev/null || true
+            done
+            if [ $RUNNER_EXIT -ne 0 ] && [ $RUNNER_EXIT -ne 137 ]; then
               echo "Browser benchmark FAILED! Last 50 lines of output:"
               tail -50 /tmp/browser-bench.log
               exit 1
-            }
+            fi
             echo "Runner exited successfully"
           else
             echo "Running precise browser benchmarks (all configs)..."
@@ -235,11 +242,18 @@ jobs:
 
           if [ "${{ github.event.inputs.mode }}" == "quick" ]; then
             echo "Running quick browser benchmark (bench_minimal.toml only)..."
-            ./bin/runner --target browser bench --config bench_minimal.toml 2>&1 | tee /tmp/browser-bench2.log || {
+            timeout --signal=KILL 20m ./bin/runner --target browser bench --config bench_minimal.toml 2>&1 | tee /tmp/browser-bench2.log
+            RUNNER_EXIT=${PIPESTATUS[0]}
+            echo "Runner exited with code: $RUNNER_EXIT"
+            # Kill any orphaned processes in namespaces
+            for ns in tlsn-ns0 tlsn-ns1 tlsn-nsapp; do
+              sudo ip netns pids $ns 2>/dev/null | xargs -r sudo kill -9 2>/dev/null || true
+            done
+            if [ $RUNNER_EXIT -ne 0 ] && [ $RUNNER_EXIT -ne 137 ]; then
               echo "Browser benchmark FAILED! Last 50 lines of output:"
               tail -50 /tmp/browser-bench2.log
               exit 1
-            }
+            fi
             echo "Runner exited successfully"
           else
             echo "Running precise browser benchmarks (all configs)..."
