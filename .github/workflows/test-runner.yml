@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       commit1:
-        description: 'First commit/branch/tag (baseline - from themighty1/tlsn)'
+        description: 'First commit/branch/tag (baseline - from tlsnotary/tlsn)'
         required: true
-        default: 'debug-chrome-startup'
+        default: 'main~1'
         type: string
       commit2:
-        description: 'Second commit/branch/tag (comparison - from themighty1/tlsn)'
+        description: 'Second commit/branch/tag (comparison - from tlsnotary/tlsn)'
         required: true
         default: 'main'
         type: string
@@ -76,7 +76,7 @@ jobs:
       - name: Checkout tlsn at ${{ github.event.inputs.commit1 }}
         uses: actions/checkout@v4
         with:
-          repository: themighty1/tlsn
+          repository: tlsnotary/tlsn
           ref: ${{ github.event.inputs.commit1 }}
           path: tlsn-commit1
 
@@ -218,7 +218,7 @@ jobs:
       - name: Checkout tlsn at ${{ github.event.inputs.commit2 }}
         uses: actions/checkout@v4
         with:
-          repository: themighty1/tlsn
+          repository: tlsnotary/tlsn
           ref: ${{ github.event.inputs.commit2 }}
           path: tlsn-commit2
 
@@ -308,7 +308,7 @@ jobs:
       - name: Checkout tlsn at ${{ github.event.inputs.commit1 }}
         uses: actions/checkout@v4
         with:
-          repository: themighty1/tlsn
+          repository: tlsnotary/tlsn
           ref: ${{ github.event.inputs.commit1 }}
           path: tlsn-commit1
 
@@ -349,7 +349,7 @@ jobs:
       - name: Checkout tlsn at ${{ github.event.inputs.commit2 }}
         uses: actions/checkout@v4
         with:
-          repository: themighty1/tlsn
+          repository: tlsnotary/tlsn
           ref: ${{ github.event.inputs.commit2 }}
           path: tlsn-commit2
 
