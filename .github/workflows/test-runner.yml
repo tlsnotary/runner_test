@@ -6,12 +6,12 @@ on:
       commit1:
         description: 'First commit/branch/tag (baseline - from tlsnotary/tlsn)'
         required: true
-        default: 'main'
+        default: 'dev'
         type: string
       commit2:
         description: 'Second commit/branch/tag (comparison - from tlsnotary/tlsn)'
         required: true
-        default: 'main'
+        default: 'dev'
         type: string
       mode:
         description: 'Benchmark mode'
