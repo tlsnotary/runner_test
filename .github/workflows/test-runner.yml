@@ -6,7 +6,7 @@ on:
       commit1:
         description: 'First commit/branch/tag (baseline - from tlsnotary/tlsn)'
         required: true
-        default: 'main~1'
+        default: 'main'
         type: string
       commit2:
         description: 'Second commit/branch/tag (comparison - from tlsnotary/tlsn)'
