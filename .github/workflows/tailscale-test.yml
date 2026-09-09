@@ -24,6 +24,9 @@ jobs:
           sleep 2
           echo "✅ SSH daemon started"
 
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Print Tailscale Connection Info
         run: |
           TAILSCALE_IP=$(tailscale ip -4)
@@ -43,6 +46,18 @@ jobs:
           echo "⏱️  Holding for 10 minutes (until $(date -u -d '+10 minutes' '+%H:%M:%S UTC'))"
           echo "=========================================="
           echo ""
+          echo "$TAILSCALE_IP" > tailscale-ip.txt
+
+      - name: Push IP to scratch branch
+        run: |
+          TAILSCALE_IP=$(cat tailscale-ip.txt)
+          git config user.email "ci@local"
+          git config user.name "CI"
+          git checkout -B ci-scratch/${{ github.run_id }}
+          git add -f tailscale-ip.txt
+          git commit -m "tailscale: ip=$TAILSCALE_IP"
+          git push -f origin ci-scratch/${{ github.run_id }}
+          echo "✅ Pushed IP to ci-scratch/${{ github.run_id }}"
 
       - name: Hold for SSH access
         run: |
