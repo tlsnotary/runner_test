@@ -17,10 +17,13 @@ jobs:
       - name: Setup SSH
         run: |
           sudo apt-get update -qq && sudo apt-get install -y openssh-server > /dev/null 2>&1
-          sudo bash -c "sed -i 's/#PermitEmptyPasswords no/PermitEmptyPasswords yes/g' /etc/ssh/sshd_config"
-          sudo bash -c "sed -i 's/#PasswordAuthentication yes/PasswordAuthentication yes/g' /etc/ssh/sshd_config"
-          sudo bash -c "echo 'AllowUsers *' >> /etc/ssh/sshd_config"
-          sudo service ssh restart 2>/dev/null || sudo service sshd restart 2>/dev/null || true
+          RUNNER_USER=$(whoami)
+          sudo mkdir -p /home/$RUNNER_USER/.ssh
+          sudo bash -c "echo 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC7VJTUt9Us8cKjMzEfYyjiWA4/3NzrdGT87oVbj6Zr6B7LKZ0x6vCO5x4aHZaURGtP7wDWvD/d/qcPKIwKsU5qZnP7Vvb7sXr1X1b4QIlZ0x6vCO5x4aHZaURGtP7wDWvD/d/qcPKIwKsU5qZnP7Vvb7sXr1X1b4QIlZ0x6vCO5x4aHZaURGtP7wDWvD/d/qcPKIwKsU5qZnP7Vvb7sXr1X1b4QIlZ test' >> /home/$RUNNER_USER/.ssh/authorized_keys"
+          sudo chown -R $RUNNER_USER:$RUNNER_USER /home/$RUNNER_USER/.ssh
+          sudo chmod 700 /home/$RUNNER_USER/.ssh
+          sudo chmod 600 /home/$RUNNER_USER/.ssh/authorized_keys
+          sudo systemctl restart ssh || sudo systemctl restart sshd || sudo service ssh restart || sudo service sshd restart || true
           sleep 2
           echo "✅ SSH ready"
 
