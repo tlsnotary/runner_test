@@ -17,23 +17,15 @@ jobs:
       - name: Setup SSH
         run: |
           sudo apt-get update -qq && sudo apt-get install -y openssh-server > /dev/null 2>&1
-          sudo bash -c 'cat > /etc/ssh/sshd_config.allow_all << EOF
-Port 22
-AddressFamily any
-ListenAddress 0.0.0.0
-ListenAddress ::
-PermitRootLogin yes
-PubkeyAuthentication no
-PasswordAuthentication no
-PermitEmptyPasswords no
-Match User runner
-    PasswordAuthentication yes
-    PermitEmptyPasswords yes
-EOF'
-          sudo mv /etc/ssh/sshd_config /etc/ssh/sshd_config.bak
-          sudo mv /etc/ssh/sshd_config.allow_all /etc/ssh/sshd_config
-          sudo /etc/init.d/ssh restart 2>/dev/null || sudo /etc/init.d/sshd restart 2>/dev/null || sudo service ssh restart || true
-          sleep 2
+          RUNNER_USER=$(whoami)
+          sudo mkdir -p /home/$RUNNER_USER/.ssh
+          sudo bash -c "ssh-keygen -t rsa -N '' -f /home/$RUNNER_USER/.ssh/id_rsa 2>/dev/null || true"
+          sudo bash -c "cat /home/$RUNNER_USER/.ssh/id_rsa.pub >> /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true"
+          sudo chown -R $RUNNER_USER:$RUNNER_USER /home/$RUNNER_USER/.ssh 2>/dev/null || true
+          sudo chmod 700 /home/$RUNNER_USER/.ssh 2>/dev/null || true
+          sudo chmod 600 /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true
+          sudo service ssh restart 2>/dev/null || sudo service sshd restart 2>/dev/null || true
+          sleep 1
           echo "✅ SSH ready"
 
       - name: Checkout
