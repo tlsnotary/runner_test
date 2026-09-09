@@ -1,0 +1,29 @@
+name: Test Scratch Branch Push
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Generate test value
+        run: |
+          TEST_VALUE="100.$(shuf -i 0-255 -n 1).$(shuf -i 0-255 -n 1).$(shuf -i 0-255 -n 1)"
+          echo "Generated IP: $TEST_VALUE"
+          echo "$TEST_VALUE" > test-ip.txt
+
+      - name: Push to scratch branch
+        run: |
+          TEST_VALUE=$(cat test-ip.txt)
+          git config user.email "ci@local"
+          git config user.name "CI"
+          git checkout -B ci-scratch/${{ github.run_id }}
+          git add -f test-ip.txt
+          git commit -m "test: push IP $TEST_VALUE"
+          git push -f origin ci-scratch/${{ github.run_id }}
+          echo "Pushed to: ci-scratch/${{ github.run_id }}"
+          echo "Value: $TEST_VALUE"
