@@ -18,7 +18,12 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y openssh-server > /dev/null 2>&1
           sudo mkdir -p /home/ubuntu/.ssh
+          sudo ssh-keygen -t rsa -N "" -f /home/ubuntu/.ssh/id_rsa > /dev/null 2>&1 || true
+          sudo bash -c 'cat /home/ubuntu/.ssh/id_rsa.pub >> /home/ubuntu/.ssh/authorized_keys' 2>/dev/null || true
           sudo bash -c 'echo -e "PermitEmptyPasswords yes\nPasswordAuthentication yes\nPubkeyAuthentication yes" >> /etc/ssh/sshd_config'
+          sudo chown -R ubuntu:ubuntu /home/ubuntu/.ssh
+          sudo chmod 700 /home/ubuntu/.ssh
+          sudo chmod 600 /home/ubuntu/.ssh/authorized_keys
           sudo service ssh start 2>/dev/null || sudo service sshd start 2>/dev/null || true
           sudo systemctl start ssh 2>/dev/null || sudo systemctl start sshd 2>/dev/null || true
           sleep 2
