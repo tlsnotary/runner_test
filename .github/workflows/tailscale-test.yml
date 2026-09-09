@@ -16,14 +16,16 @@ jobs:
 
       - name: Setup SSH
         run: |
+          RUNNER_USER=$(whoami)
+          echo "Runner user: $RUNNER_USER"
           sudo apt-get update -qq && sudo apt-get install -y openssh-server > /dev/null 2>&1
-          sudo mkdir -p /home/ubuntu/.ssh
-          sudo ssh-keygen -t rsa -N "" -f /home/ubuntu/.ssh/id_rsa > /dev/null 2>&1 || true
-          sudo bash -c 'cat /home/ubuntu/.ssh/id_rsa.pub >> /home/ubuntu/.ssh/authorized_keys' 2>/dev/null || true
+          sudo mkdir -p /home/$RUNNER_USER/.ssh
+          sudo ssh-keygen -t rsa -N "" -f /home/$RUNNER_USER/.ssh/id_rsa > /dev/null 2>&1 || true
+          sudo bash -c 'cat /home/'$RUNNER_USER'/.ssh/id_rsa.pub >> /home/'$RUNNER_USER'/.ssh/authorized_keys' 2>/dev/null || true
           sudo bash -c 'echo -e "PermitEmptyPasswords yes\nPasswordAuthentication yes\nPubkeyAuthentication yes" >> /etc/ssh/sshd_config'
-          sudo chown -R ubuntu:ubuntu /home/ubuntu/.ssh
-          sudo chmod 700 /home/ubuntu/.ssh
-          sudo chmod 600 /home/ubuntu/.ssh/authorized_keys
+          sudo chown -R $RUNNER_USER:$RUNNER_USER /home/$RUNNER_USER/.ssh
+          sudo chmod 700 /home/$RUNNER_USER/.ssh
+          sudo chmod 600 /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true
           sudo service ssh start 2>/dev/null || sudo service sshd start 2>/dev/null || true
           sudo systemctl start ssh 2>/dev/null || sudo systemctl start sshd 2>/dev/null || true
           sleep 2
