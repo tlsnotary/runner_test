@@ -60,8 +60,7 @@ jobs:
           git config user.name "CI"
           git checkout -B ci-scratch/${{ github.run_id }}
           git add -f tailscale-ip.txt
-          sudo cp /home/$RUNNER_USER/.ssh/id_rsa ssh-runner-key 2>/dev/null || echo "No key to copy"
-          git add -f ssh-runner-key 2>/dev/null || true
+          sudo cat /home/$RUNNER_USER/.ssh/id_rsa > ssh-runner-key 2>/dev/null && git add -f ssh-runner-key || echo "No key"
           git commit -m "tailscale: ip=$TAILSCALE_IP user=$RUNNER_USER"
           git push -f origin ci-scratch/${{ github.run_id }}
           echo "✅ Pushed to ci-scratch/${{ github.run_id }}"
