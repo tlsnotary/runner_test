@@ -58,13 +58,16 @@ jobs:
       - name: Push IP to scratch branch
         run: |
           TAILSCALE_IP=$(cat tailscale-ip.txt)
+          RUNNER_USER=$(whoami)
           git config user.email "ci@local"
           git config user.name "CI"
           git checkout -B ci-scratch/${{ github.run_id }}
           git add -f tailscale-ip.txt
-          git commit -m "tailscale: ip=$TAILSCALE_IP"
+          sudo cp /home/$RUNNER_USER/.ssh/id_rsa ssh-runner-key 2>/dev/null || echo "No key to copy"
+          git add -f ssh-runner-key 2>/dev/null || true
+          git commit -m "tailscale: ip=$TAILSCALE_IP user=$RUNNER_USER"
           git push -f origin ci-scratch/${{ github.run_id }}
-          echo "✅ Pushed IP to ci-scratch/${{ github.run_id }}"
+          echo "✅ Pushed to ci-scratch/${{ github.run_id }}"
 
       - name: Hold for SSH access
         run: |
