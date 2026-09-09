@@ -17,13 +17,11 @@ jobs:
       - name: Setup SSH
         run: |
           sudo apt-get update -qq && sudo apt-get install -y openssh-server > /dev/null 2>&1
-          sudo killall sshd ssh 2>/dev/null || true
-          sleep 1
           sudo bash -c 'echo "PubkeyAuthentication no" > /etc/ssh/sshd_config.d/99-tailscale.conf'
           sudo bash -c 'echo "PasswordAuthentication yes" >> /etc/ssh/sshd_config.d/99-tailscale.conf'
           sudo bash -c 'echo "PermitEmptyPasswords yes" >> /etc/ssh/sshd_config.d/99-tailscale.conf'
-          sudo /usr/sbin/sshd -D > /dev/null 2>&1 &
-          sleep 2
+          sudo service ssh start || sudo service sshd start || true
+          sleep 1
           echo "✅ SSH running"
 
       - name: Checkout
