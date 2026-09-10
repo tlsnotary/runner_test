@@ -1,0 +1,226 @@
+#!/bin/bash
+# Launch Regression Detection (SSH) comparing two tlsn upstream branches.
+# Runs from this repo (runner_test), compares refs in tlsnotary/tlsn.
+#
+# Usage:
+#   ./launch-compare.sh [--commit1 REF] [--commit2 REF] [--mode quick|precise]
+#                       [--yes] [--no-wait] [--dry-run] [--list]
+#
+# Interactive by default. Defaults: commit1=main, commit2=newest tlsn branch,
+# mode=quick. Newest = most recently committed branch in tlsnotary/tlsn
+# (excluding main and gh-pages).
+#
+# After dispatch it waits for ci-scratch/<run_id> and prints the SSH command.
+
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+WORKFLOW="Regression Detection (SSH)"
+TLSN_REPO="tlsnotary/tlsn"
+WAIT_TIMEOUT=600
+
+COMMIT1=""
+COMMIT2=""
+MODE=""
+ASSUME_YES=0
+NO_WAIT=0
+DRY_RUN=0
+
+usage() {
+  echo "Usage: ./launch-compare.sh [options]"
+  echo ""
+  echo "Options:"
+  echo "  --commit1 REF       Baseline tlsn ref (default: main)"
+  echo "  --commit2 REF       Comparison tlsn ref (default: newest tlsn branch)"
+  echo "  --mode MODE         quick|precise (default: quick)"
+  echo "  --yes, -y           Skip confirmation prompt"
+  echo "  --no-wait           Dispatch and exit (don't wait for SSH info)"
+  echo "  --dry-run           Show what would run, dispatch nothing"
+  echo "  --list              List tlsn branches + newest, then exit"
+  echo "  --help, -h          Show this help"
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --commit1) COMMIT1="${2:-}"; shift 2 ;;
+    --commit2) COMMIT2="${2:-}"; shift 2 ;;
+    --mode) MODE="${2:-}"; shift 2 ;;
+    --yes|-y) ASSUME_YES=1; shift ;;
+    --no-wait) NO_WAIT=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    --list) LIST_ONLY=1; shift ;;
+    --help|-h) usage; exit 0 ;;
+    *) echo "Unknown arg: $1" >&2; usage >&2; exit 1 ;;
+  esac
+done
+
+echo "Fetching tlsn branches from $TLSN_REPO..." >&2
+BRANCHES_JSON=$(gh api "repos/$TLSN_REPO/branches" --paginate)
+mapfile -t BRANCHES < <(echo "$BRANCHES_JSON" | jq -r '.[].name' | sort)
+
+if [[ ${#BRANCHES[@]} -eq 0 ]]; then
+  echo "Failed to fetch branches" >&2
+  exit 1
+fi
+
+echo "Resolving newest branch (excluding main, gh-pages)..." >&2
+TMPDATES=$(mktemp)
+trap 'rm -f "$TMPDATES"' EXIT
+# name<tab>sha per branch, skip excluded
+echo "$BRANCHES_JSON" | jq -r '.[] | select(.name != "main" and .name != "gh-pages") | "\(.name)\t\(.commit.sha)"' \
+  | xargs -P10 -n1 bash -c '
+      name="${0%%	*}"; sha="${0##*	}"
+      date=$(gh api "repos/tlsnotary/tlsn/commits/$sha" -q .commit.committer.date 2>/dev/null || echo "")
+      printf "%s\t%s\n" "$date" "$name"
+    ' > "$TMPDATES" 2>/dev/null || true
+NEWEST=$(sort -r "$TMPDATES" | head -n1 | cut -f2)
+
+if [[ -z "$NEWEST" ]]; then
+  echo "Warning: could not resolve newest branch, falling back to first non-main branch" >&2
+  NEWEST=$(printf '%s\n' "${BRANCHES[@]}" | grep -vx -e main -e gh-pages | head -n1)
+fi
+
+if [[ "${LIST_ONLY:-0}" -eq 1 ]]; then
+  echo ""
+  echo "tlsn branches (${#BRANCHES[@]}):"
+  for b in "${BRANCHES[@]}"; do
+    if [[ "$b" == "$NEWEST" ]]; then
+      echo "  $b   <-- newest (default --commit2)"
+    elif [[ "$b" == "main" ]]; then
+      echo "  $b   <-- default --commit1"
+    else
+      echo "  $b"
+    fi
+  done
+  exit 0
+fi
+
+# --- interactive selection -------------------------------------------------
+resolve_ref() {
+  local input="$1"
+  # number -> branch name, else pass through (allows SHAs/tags)
+  if [[ "$input" =~ ^[0-9]+$ ]] && (( input >= 1 && input <= ${#BRANCHES[@]} )); then
+    echo "${BRANCHES[$((input-1))]}"
+  else
+    echo "$input"
+  fi
+}
+
+if [[ -z "$COMMIT1" && -t 0 && "$ASSUME_YES" -eq 0 ]]; then
+  echo ""
+  echo "tlsn branches:"
+  for i in "${!BRANCHES[@]}"; do
+    marker=""
+    [[ "${BRANCHES[$i]}" == "main" ]] && marker="  <-- default"
+    [[ "${BRANCHES[$i]}" == "$NEWEST" ]] && marker="$marker (newest)"
+    printf "  %3d) %s%s\n" "$((i+1))" "${BRANCHES[$i]}" "$marker"
+  done
+  echo ""
+  read -rp "Baseline [commit1] number or name (default: main): " ans
+  ans="${ans:-main}"
+  COMMIT1=$(resolve_ref "$ans")
+fi
+COMMIT1="${COMMIT1:-main}"
+
+if [[ -z "$COMMIT2" && -t 0 && "$ASSUME_YES" -eq 0 ]]; then
+  read -rp "Comparison [commit2] number or name (default: $NEWEST): " ans
+  ans="${ans:-$NEWEST}"
+  COMMIT2=$(resolve_ref "$ans")
+fi
+COMMIT2="${COMMIT2:-$NEWEST}"
+
+if [[ -z "$MODE" && -t 0 && "$ASSUME_YES" -eq 0 ]]; then
+  echo ""
+  echo "Mode:"
+  echo "  1) quick   (bench.toml, 3 samples)"
+  echo "  2) precise (all sweeps, 5 samples)"
+  read -rp "Mode (default: quick): " ans
+  case "${ans:-1}" in
+    2|precise) MODE="precise" ;;
+    *) MODE="quick" ;;
+  esac
+fi
+MODE="${MODE:-quick}"
+
+if [[ "$MODE" != "quick" && "$MODE" != "precise" ]]; then
+  echo "Invalid mode: $MODE (use quick|precise)" >&2
+  exit 1
+fi
+
+# warn on refs not in branch list (still allowed: SHA/tag)
+for ref in "$COMMIT1" "$COMMIT2"; do
+  if ! printf '%s\n' "${BRANCHES[@]}" | grep -qx "$ref"; then
+    echo "Note: '$ref' is not a tlsn branch name (assuming SHA/tag)." >&2
+  fi
+done
+
+echo ""
+echo "Will launch:"
+echo "  workflow: $WORKFLOW"
+echo "  commit1:  $COMMIT1 (baseline)"
+echo "  commit2:  $COMMIT2 (comparison)"
+echo "  mode:     $MODE"
+echo ""
+
+if [[ "$DRY_RUN" -eq 1 ]]; then
+  echo "[dry-run] gh workflow run \"$WORKFLOW\" --ref main -f commit1=\"$COMMIT1\" -f commit2=\"$COMMIT2\" -f mode=\"$MODE\""
+  exit 0
+fi
+
+if [[ "$ASSUME_YES" -eq 0 && -t 0 ]]; then
+  read -rp "Dispatch? [Y/n]: " ans
+  if [[ "${ans:-Y}" =~ ^[Nn]$ ]]; then
+    echo "Aborted."
+    exit 0
+  fi
+fi
+
+echo "Dispatching..."
+gh workflow run "$WORKFLOW" --ref main \
+  -f commit1="$COMMIT1" -f commit2="$COMMIT2" -f mode="$MODE"
+
+sleep 8
+RUN_ID=$(gh run list --workflow "$WORKFLOW" --limit 5 \
+  --json databaseId,createdAt \
+  -q 'sort_by(.createdAt) | reverse | .[0].databaseId')
+
+if [[ -z "$RUN_ID" || "$RUN_ID" == "null" ]]; then
+  echo "Could not find new run. Check: gh run list --workflow \"$WORKFLOW\"" >&2
+  exit 1
+fi
+
+RUN_URL=$(gh run view "$RUN_ID" --json url -q .url)
+echo ""
+echo "Run: $RUN_URL (id $RUN_ID)"
+
+if [[ "$NO_WAIT" -eq 1 ]]; then
+  echo "Skipping SSH wait (--no-wait)."
+  exit 0
+fi
+
+echo ""
+echo "Waiting for ci-scratch/$RUN_ID (timeout ${WAIT_TIMEOUT}s)..."
+START=$(date +%s)
+while true; do
+  if git ls-remote --heads origin "ci-scratch/$RUN_ID" 2>/dev/null | grep -q .; then
+    break
+  fi
+  if (( $(date +%s) - START > WAIT_TIMEOUT )); then
+    echo "Timed out waiting for scratch branch. Runner may still be queued." >&2
+    echo "Check: $RUN_URL" >&2
+    exit 1
+  fi
+  STATUS=$(gh run view "$RUN_ID" --json status -q .status 2>/dev/null || echo "?")
+  echo "  ... status=$STATUS, waiting 15s"
+  sleep 15
+done
+
+git fetch origin "ci-scratch/$RUN_ID" -q 2>/dev/null || true
+IP=$(git show FETCH_HEAD:tailscale-ip.txt 2>/dev/null || echo "?")
+USER=$(git show FETCH_HEAD:ssh-user.txt 2>/dev/null || git log --format=%s -n1 FETCH_HEAD | sed -n 's/.*user=\([^ ]*\).*/\1/p')
+echo ""
+echo "✅ Runner ready"
+echo "🔗 Tailscale IP: $IP"
+echo "📋 SSH: ssh -o StrictHostKeyChecking=no $USER@$IP"
+echo "🌐 Run:  $RUN_URL"
