@@ -57,24 +57,35 @@ done
 
 echo "Fetching tlsn branches from $TLSN_REPO..." >&2
 BRANCHES_JSON=$(gh api "repos/$TLSN_REPO/branches" --paginate)
-mapfile -t BRANCHES < <(echo "$BRANCHES_JSON" | jq -r '.[].name' | sort)
+
+if [[ -z "$BRANCHES_JSON" || "$BRANCHES_JSON" == "[]" ]]; then
+  echo "Failed to fetch branches" >&2
+  exit 1
+fi
+
+echo "Resolving commit dates (most recent first)..." >&2
+TMPDATES=$(mktemp)
+TMPSORTED=$(mktemp)
+trap 'rm -f "$TMPDATES" "$TMPSORTED"' EXIT
+# name|sha per branch -> date|name, empty dates sort last via 0000 fallback
+echo "$BRANCHES_JSON" | jq -r '.[] | "\(.name)|\(.commit.sha)"' \
+  | xargs -P10 -n1 bash -c '
+      pair="$0"; name="${pair%%|*}"; sha="${pair##*|}"
+      date=$(gh api "repos/tlsnotary/tlsn/commits/$sha" -q .commit.committer.date 2>/dev/null || echo "")
+      [[ -z "$date" || "$date" == "null" ]] && date="0000-00-00T00:00:00Z"
+      printf "%s\t%s\n" "$date" "$name"
+    ' > "$TMPDATES" 2>/dev/null || true
+sort -r "$TMPDATES" > "$TMPSORTED"
+mapfile -t BRANCHES < <(cut -f2 "$TMPSORTED")
+declare -A BRANCH_DATE=()
+while IFS=$'\t' read -r d n; do BRANCH_DATE["$n"]="$d"; done < "$TMPSORTED"
 
 if [[ ${#BRANCHES[@]} -eq 0 ]]; then
   echo "Failed to fetch branches" >&2
   exit 1
 fi
 
-echo "Resolving newest branch (excluding main, gh-pages)..." >&2
-TMPDATES=$(mktemp)
-trap 'rm -f "$TMPDATES"' EXIT
-# name<tab>sha per branch, skip excluded
-echo "$BRANCHES_JSON" | jq -r '.[] | select(.name != "main" and .name != "gh-pages") | "\(.name)\t\(.commit.sha)"' \
-  | xargs -P10 -n1 bash -c '
-      name="${0%%	*}"; sha="${0##*	}"
-      date=$(gh api "repos/tlsnotary/tlsn/commits/$sha" -q .commit.committer.date 2>/dev/null || echo "")
-      printf "%s\t%s\n" "$date" "$name"
-    ' > "$TMPDATES" 2>/dev/null || true
-NEWEST=$(sort -r "$TMPDATES" | head -n1 | cut -f2)
+NEWEST=$(awk -F'\t' '$2 != "main" && $2 != "gh-pages" {print $2; exit}' "$TMPSORTED")
 
 if [[ -z "$NEWEST" ]]; then
   echo "Warning: could not resolve newest branch, falling back to first non-main branch" >&2
@@ -83,14 +94,14 @@ fi
 
 if [[ "${LIST_ONLY:-0}" -eq 1 ]]; then
   echo ""
-  echo "tlsn branches (${#BRANCHES[@]}):"
+  echo "tlsn branches, most recent first (${#BRANCHES[@]}):"
   for b in "${BRANCHES[@]}"; do
     if [[ "$b" == "$NEWEST" ]]; then
-      echo "  $b   <-- newest (default --commit2)"
+      echo "  ${BRANCH_DATE[$b]:-?}  $b   <-- newest (default --commit2)"
     elif [[ "$b" == "main" ]]; then
-      echo "  $b   <-- default --commit1"
+      echo "  ${BRANCH_DATE[$b]:-?}  $b   <-- default --commit1"
     else
-      echo "  $b"
+      echo "  ${BRANCH_DATE[$b]:-?}  $b"
     fi
   done
   exit 0
@@ -109,12 +120,12 @@ resolve_ref() {
 
 if [[ -z "$COMMIT1" && -t 0 && "$ASSUME_YES" -eq 0 ]]; then
   echo ""
-  echo "tlsn branches:"
+  echo "tlsn branches, most recent first:"
   for i in "${!BRANCHES[@]}"; do
     marker=""
     [[ "${BRANCHES[$i]}" == "main" ]] && marker="  <-- default"
     [[ "${BRANCHES[$i]}" == "$NEWEST" ]] && marker="$marker (newest)"
-    printf "  %3d) %s%s\n" "$((i+1))" "${BRANCHES[$i]}" "$marker"
+    printf "  %3d) %s  %s%s\n" "$((i+1))" "${BRANCH_DATE[${BRANCHES[$i]}]:-?}" "${BRANCHES[$i]}" "$marker"
   done
   echo ""
   read -rp "Baseline [commit1] number or name (default: main): " ans
