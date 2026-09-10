@@ -139,9 +139,11 @@ impl Runner {
             headed,
             ..
         } = cli;
-        // Per-role target overrides the shared `target` flag.
+        // `target` selects the prover's target; the verifier defaults to
+        // native regardless of `target` and must be opted into browser mode
+        // explicitly via `--verifier-target`.
         let prover_target = prover_target.unwrap_or(*target);
-        let verifier_target = verifier_target.unwrap_or(*target);
+        let verifier_target = verifier_target.unwrap_or(Target::Native);
         // Validate --headed requires all targets to be browser.
         if *headed
             && (prover_target != Target::Browser || verifier_target != Target::Browser)

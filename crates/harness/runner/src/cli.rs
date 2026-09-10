@@ -10,13 +10,14 @@ use crate::Target;
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
-    /// Target platform for both prover and verifier.
+    /// Target platform for the prover.
     #[arg(long, default_value = "native")]
     pub target: Target,
     /// Target platform for the prover. Overrides `target`.
     #[arg(long)]
     pub prover_target: Option<Target>,
-    /// Target platform for the verifier. Overrides `target`.
+    /// Target platform for the verifier (defaults to native regardless of
+    /// `target`).
     #[arg(long)]
     pub verifier_target: Option<Target>,
     /// Subnet to assign harness network interfaces.
