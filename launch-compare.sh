@@ -1,4 +1,8 @@
 #!/bin/bash
+# Re-exec under bash if invoked via sh/dash (script needs bash arrays, [[ ]]).
+if [ -z "${BASH_VERSION:-}" ]; then
+  exec bash "$0" "$@"
+fi
 # Launch Regression Detection (SSH) comparing two tlsn upstream branches.
 # Runs from this repo (runner_test), compares refs in tlsnotary/tlsn.
 #
@@ -76,9 +80,24 @@ echo "$BRANCHES_JSON" | jq -r '.[] | "\(.name)|\(.commit.sha)"' \
       printf "%s\t%s\n" "$date" "$name"
     ' > "$TMPDATES" 2>/dev/null || true
 sort -r "$TMPDATES" > "$TMPSORTED"
-mapfile -t BRANCHES < <(cut -f2 "$TMPSORTED")
-declare -A BRANCH_DATE=()
-while IFS=$'\t' read -r d n; do BRANCH_DATE["$n"]="$d"; done < "$TMPSORTED"
+# Indexed arrays only (bash 3 compatible, no mapfile/assoc arrays).
+BRANCHES=()
+BRANCH_DATES=()
+while IFS="$(printf '\t')" read -r d n; do
+  BRANCHES+=("$n")
+  BRANCH_DATES+=("$d")
+done < "$TMPSORTED"
+
+branch_date() {
+  local want="$1" i
+  for i in "${!BRANCHES[@]}"; do
+    if [[ "${BRANCHES[$i]}" == "$want" ]]; then
+      echo "${BRANCH_DATES[$i]}"
+      return 0
+    fi
+  done
+  echo "?"
+}
 
 if [[ ${#BRANCHES[@]} -eq 0 ]]; then
   echo "Failed to fetch branches" >&2
@@ -96,12 +115,13 @@ if [[ "${LIST_ONLY:-0}" -eq 1 ]]; then
   echo ""
   echo "tlsn branches, most recent first (${#BRANCHES[@]}):"
   for b in "${BRANCHES[@]}"; do
+    bd=$(branch_date "$b")
     if [[ "$b" == "$NEWEST" ]]; then
-      echo "  ${BRANCH_DATE[$b]:-?}  $b   <-- newest (default --commit2)"
+      echo "  $bd  $b   <-- newest (default --commit2)"
     elif [[ "$b" == "main" ]]; then
-      echo "  ${BRANCH_DATE[$b]:-?}  $b   <-- default --commit1"
+      echo "  $bd  $b   <-- default --commit1"
     else
-      echo "  ${BRANCH_DATE[$b]:-?}  $b"
+      echo "  $bd  $b"
     fi
   done
   exit 0
@@ -125,7 +145,7 @@ if [[ -z "$COMMIT1" && -t 0 && "$ASSUME_YES" -eq 0 ]]; then
     marker=""
     [[ "${BRANCHES[$i]}" == "main" ]] && marker="  <-- default"
     [[ "${BRANCHES[$i]}" == "$NEWEST" ]] && marker="$marker (newest)"
-    printf "  %3d) %s  %s%s\n" "$((i+1))" "${BRANCH_DATE[${BRANCHES[$i]}]:-?}" "${BRANCHES[$i]}" "$marker"
+    printf "  %3d) %s  %s%s\n" "$((i+1))" "${BRANCH_DATES[$i]}" "${BRANCHES[$i]}" "$marker"
   done
   echo ""
   read -rp "Baseline [commit1] number or name (default: main): " ans
