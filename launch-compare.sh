@@ -3,8 +3,9 @@
 if [ -z "${BASH_VERSION:-}" ]; then
   exec bash "$0" "$@"
 fi
-# Launch Regression Detection (SSH) comparing two tlsn upstream branches.
-# Runs from this repo (runner_test), compares refs in tlsnotary/tlsn.
+# Launch Regression Detection (SSH) comparing two branches in this repo.
+# This repo (runner_test) is synced with tlsn main; instrumented branches
+# (e.g. mux-syn-trial) are parked here and compared against main.
 #
 # Usage:
 #   ./launch-compare.sh [--commit1 REF] [--commit2 REF] [--mode quick|precise]
@@ -12,9 +13,9 @@ fi
 #                       [--yes] [--no-wait] [--dry-run] [--list]
 #                       [--attach [RUN_ID]] [--print-only]
 #
-# Interactive by default. Defaults: commit1=main, commit2=newest tlsn branch,
-# mode=quick. Newest = most recently committed branch in tlsnotary/tlsn
-# (excluding main and gh-pages).
+# Interactive by default. Defaults: commit1=main, commit2=newest branch,
+# mode=quick. Newest = most recently committed branch in this repo
+# (excluding main, gh-pages and ci-scratch/* scratch branches).
 #
 # --attach reuses an already-launched run (newest active by default) instead
 # of dispatching a new one, then waits for SSH access like normal.
@@ -27,7 +28,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 WORKFLOW="Regression Detection (SSH)"
-TLSN_REPO="tlsnotary/tlsn"
+TLSN_REPO="tlsnotary/runner_test"
+export TLSN_REPO
 WAIT_TIMEOUT=600
 
 COMMIT1=""
@@ -46,8 +48,8 @@ usage() {
   echo "Usage: ./launch-compare.sh [options]"
   echo ""
   echo "Options:"
-  echo "  --commit1 REF       Baseline tlsn ref (default: main)"
-  echo "  --commit2 REF       Comparison tlsn ref (default: newest tlsn branch)"
+  echo "  --commit1 REF       Baseline ref in this repo (default: main)"
+  echo "  --commit2 REF       Comparison ref in this repo (default: newest branch)"
   echo "  --mode MODE         quick|precise (default: quick)"
   echo "  --target TARGET     all|native|browser|wasm (default: all;"
   echo "                      browser = wasm-in-Chrome, wasm is an alias)"
@@ -57,7 +59,7 @@ usage() {
   echo "  --yes, -y           Skip confirmation prompts (ssh in directly if tty)"
   echo "  --no-wait           Dispatch and exit (don't wait for SSH info)"
   echo "  --dry-run           Show what would run, dispatch nothing"
-  echo "  --list              List tlsn branches + newest, then exit"
+  echo "  --list              List branches + newest, then exit"
   echo "  --help, -h          Show this help"
 }
 
@@ -201,8 +203,8 @@ if [[ -t 0 && "$ASSUME_YES" -eq 0 && -z "$COMMIT1$COMMIT2$TARGET" && "${LIST_ONL
   fi
 fi
 
-echo "Fetching tlsn branches from $TLSN_REPO..." >&2
-BRANCHES_JSON=$(gh api "repos/$TLSN_REPO/branches" --paginate)
+echo "Fetching branches from $TLSN_REPO (excluding ci-scratch/*)..." >&2
+BRANCHES_JSON=$(gh api "repos/$TLSN_REPO/branches" --paginate | jq '[.[] | select(.name | startswith("ci-scratch/") | not)]')
 
 if [[ -z "$BRANCHES_JSON" || "$BRANCHES_JSON" == "[]" ]]; then
   echo "Failed to fetch branches" >&2
@@ -217,7 +219,7 @@ trap 'rm -f "${TMPDATES:-}" "${TMPSORTED:-}" "${KEYFILE:-}"' EXIT
 echo "$BRANCHES_JSON" | jq -r '.[] | "\(.name)|\(.commit.sha)"' \
   | xargs -P10 -n1 bash -c '
       pair="$0"; name="${pair%%|*}"; sha="${pair##*|}"
-      date=$(gh api "repos/tlsnotary/tlsn/commits/$sha" -q .commit.committer.date 2>/dev/null || echo "")
+      date=$(gh api "repos/$TLSN_REPO/commits/$sha" -q .commit.committer.date 2>/dev/null || echo "")
       [[ -z "$date" || "$date" == "null" ]] && date="0000-00-00T00:00:00Z"
       printf "%s\t%s\n" "$date" "$name"
     ' > "$TMPDATES" 2>/dev/null || true
@@ -255,7 +257,7 @@ fi
 
 if [[ "${LIST_ONLY:-0}" -eq 1 ]]; then
   echo ""
-  echo "tlsn branches, most recent first (${#BRANCHES[@]}):"
+  echo "branches in $TLSN_REPO, most recent first (${#BRANCHES[@]}):"
   for b in "${BRANCHES[@]}"; do
     bd=$(branch_date "$b")
     if [[ "$b" == "$NEWEST" ]]; then
@@ -282,7 +284,7 @@ resolve_ref() {
 
 if [[ -z "$COMMIT1" && -t 0 && "$ASSUME_YES" -eq 0 ]]; then
   echo ""
-  echo "tlsn branches, most recent first:"
+  echo "branches in $TLSN_REPO, most recent first:"
   for i in "${!BRANCHES[@]}"; do
     marker=""
     [[ "${BRANCHES[$i]}" == "main" ]] && marker="  <-- default"
@@ -345,7 +347,7 @@ fi
 # warn on refs not in branch list (still allowed: SHA/tag)
 for ref in "$COMMIT1" "$COMMIT2"; do
   if ! printf '%s\n' "${BRANCHES[@]}" | grep -qx "$ref"; then
-    echo "Note: '$ref' is not a tlsn branch name (assuming SHA/tag)." >&2
+    echo "Note: '$ref' is not a branch in $TLSN_REPO (assuming SHA/tag)." >&2
   fi
 done
 

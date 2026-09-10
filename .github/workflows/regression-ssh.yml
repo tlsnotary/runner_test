@@ -4,14 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       commit1:
-        description: 'First tlsn commit/branch/tag (baseline, in tlsnotary/tlsn)'
+        description: 'First commit/branch/tag (baseline, in this repo)'
         required: true
         default: 'main'
         type: string
       commit2:
-        description: 'Second tlsn commit/branch/tag (comparison, in tlsnotary/tlsn)'
+        description: 'Second commit/branch/tag (comparison, in this repo)'
         required: true
-        default: 'main'
+        default: 'mux-syn-trial'
         type: string
       mode:
         # quick: representative bench (bench.toml) at 3 samples
@@ -138,13 +138,12 @@ jobs:
         run: mkdir -p /tmp/benchmark-results
 
       # ===================================================================
-      # COMMIT 1: Build and run all benchmarks (from tlsnotary/tlsn)
+      # COMMIT 1: Build and run all benchmarks (branches in this repo)
       # ===================================================================
 
-      - name: Checkout tlsn at ${{ github.event.inputs.commit1 }}
+      - name: Checkout ${{ github.event.inputs.commit1 }}
         uses: actions/checkout@v4
         with:
-          repository: tlsnotary/tlsn
           ref: ${{ github.event.inputs.commit1 }}
           path: tlsn-commit1
 
@@ -158,13 +157,12 @@ jobs:
           cd tlsn-commit1/crates/harness && sudo ./bin/runner clean || true
 
       # ===================================================================
-      # COMMIT 2: Build and run all benchmarks (from tlsnotary/tlsn)
+      # COMMIT 2: Build and run all benchmarks (branches in this repo)
       # ===================================================================
 
-      - name: Checkout tlsn at ${{ github.event.inputs.commit2 }}
+      - name: Checkout ${{ github.event.inputs.commit2 }}
         uses: actions/checkout@v4
         with:
-          repository: tlsnotary/tlsn
           ref: ${{ github.event.inputs.commit2 }}
           path: tlsn-commit2
 
