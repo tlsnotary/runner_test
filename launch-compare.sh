@@ -30,6 +30,9 @@ cd "$(dirname "$0")"
 WORKFLOW="Regression Detection (SSH)"
 TLSN_REPO="tlsnotary/runner_test"
 export TLSN_REPO
+# Explicit repo for all gh calls: never rely on the local checkout's
+# remotes/defaults (script also works copied outside a git clone).
+R_FLAG=(-R "$TLSN_REPO")
 WAIT_TIMEOUT=600
 
 COMMIT1=""
@@ -97,7 +100,7 @@ wait_for_scratch() {
       echo "Check: $RUN_URL" >&2
       exit 1
     fi
-    status=$(gh run view "$rid" --json status -q .status 2>/dev/null || echo "?")
+    status=$(gh run view "$rid" "${R_FLAG[@]}" --json status -q .status 2>/dev/null || echo "?")
     echo "  ... status=$status, waiting 15s"
     sleep 15
   done
@@ -105,7 +108,7 @@ wait_for_scratch() {
 
 finish_with_run() {
   RUN_ID="$1"
-  RUN_URL=$(gh run view "$RUN_ID" --json url -q .url)
+  RUN_URL=$(gh run view "$RUN_ID" "${R_FLAG[@]}" --json url -q .url)
   echo ""
   echo "Run: $RUN_URL (id $RUN_ID)"
 
@@ -147,7 +150,7 @@ finish_with_run() {
 }
 
 pick_newest_active_run() {
-  gh run list --workflow "$WORKFLOW" --limit 20 \
+  gh run list "${R_FLAG[@]}" --workflow "$WORKFLOW" --limit 20 \
     --json databaseId,status,createdAt \
     -q '[.[] | select(.status=="in_progress" or .status=="queued")] | sort_by(.createdAt) | reverse | .[0].databaseId // ""'
 }
@@ -165,7 +168,7 @@ if [[ "$ATTACH" -eq 1 ]]; then
       exit 1
     fi
   fi
-  RSTAT=$(gh run view "$ATTACH_ID" --json status,conclusion,url,createdAt \
+  RSTAT=$(gh run view "$ATTACH_ID" "${R_FLAG[@]}" --json status,conclusion,url,createdAt \
     -q '"\(.status)/\(.conclusion // "-") \(.url) \(.createdAt)"' 2>/dev/null || echo "")
   if [[ -z "$RSTAT" ]]; then
     echo "Run $ATTACH_ID not found." >&2
@@ -186,7 +189,7 @@ fi
 
 # --- interactive: offer to attach when active runs already exist -------------
 if [[ -t 0 && "$ASSUME_YES" -eq 0 && -z "$COMMIT1$COMMIT2$TARGET" && "${LIST_ONLY:-0}" -ne 1 && "$DRY_RUN" -eq 0 ]]; then
-  EXISTING=$(gh run list --workflow "$WORKFLOW" --limit 10 \
+  EXISTING=$(gh run list "${R_FLAG[@]}" --workflow "$WORKFLOW" --limit 10 \
     --json databaseId,status,createdAt \
     -q '[.[] | select(.status=="in_progress" or .status=="queued")] | sort_by(.createdAt) | reverse | .[] | "\(.databaseId) \(.status) \(.createdAt)"')
   if [[ -n "$EXISTING" ]]; then
@@ -374,11 +377,11 @@ if [[ "$ASSUME_YES" -eq 0 && -t 0 ]]; then
 fi
 
 echo "Dispatching..."
-gh workflow run "$WORKFLOW" --ref main \
+gh workflow run "${R_FLAG[@]}" "$WORKFLOW" --ref main \
   -f commit1="$COMMIT1" -f commit2="$COMMIT2" -f mode="$MODE" -f target="$TARGET"
 
 sleep 8
-RUN_ID=$(gh run list --workflow "$WORKFLOW" --limit 5 \
+RUN_ID=$(gh run list "${R_FLAG[@]}" --workflow "$WORKFLOW" --limit 5 \
   --json databaseId,createdAt \
   -q 'sort_by(.createdAt) | reverse | .[0].databaseId')
 
