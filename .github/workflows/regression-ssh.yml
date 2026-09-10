@@ -23,6 +23,19 @@ on:
         options:
           - quick
           - precise
+      target:
+        # all: run both native and browser benches
+        # native: host executor only
+        # browser/wasm: wasm build inside headless Chrome only
+        description: 'Bench target (browser = wasm-in-Chrome)'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - native
+          - browser
+          - wasm
 
 jobs:
   compare:
@@ -69,7 +82,7 @@ jobs:
           echo "📋 SSH Command:"
           echo "   ssh -o StrictHostKeyChecking=no $RUNNER_USER@$TAILSCALE_IP"
           echo ""
-          echo "⚖️  Comparing tlsn ${{ github.event.inputs.commit1 }} vs ${{ github.event.inputs.commit2 }} (${{ github.event.inputs.mode }})"
+          echo "⚖️  Comparing tlsn ${{ github.event.inputs.commit1 }} vs ${{ github.event.inputs.commit2 }} (${{ github.event.inputs.mode }}, target=${{ github.event.inputs.target }})"
           echo ""
           echo "🏠 Available directories:"
           echo "   /tmp (temp, for debug logs)"
@@ -94,7 +107,7 @@ jobs:
           git checkout -B ci-scratch/${{ github.run_id }}
           git add -f tailscale-ip.txt ssh-user.txt
           git add -f ssh-runner-key || echo "No key"
-          git commit -m "tailscale-ssh: ip=$TAILSCALE_IP user=$RUNNER_USER compare ${{ github.event.inputs.commit1 }} vs ${{ github.event.inputs.commit2 }}"
+          git commit -m "tailscale-ssh: ip=$TAILSCALE_IP user=$RUNNER_USER compare ${{ github.event.inputs.commit1 }} vs ${{ github.event.inputs.commit2 }} target=${{ github.event.inputs.target }}"
           git push -f origin ci-scratch/${{ github.run_id }}
           echo "✅ Pushed to ci-scratch/${{ github.run_id }}"
 
@@ -137,7 +150,7 @@ jobs:
 
       - name: Benchmark ${{ github.event.inputs.commit1 }}
         working-directory: tlsn-commit1/crates/harness
-        run: ${{ github.workspace }}/_scripts/.github/workflows/bench-commit.sh commit1 ${{ github.event.inputs.mode }}
+        run: ${{ github.workspace }}/_scripts/.github/workflows/bench-commit.sh commit1 ${{ github.event.inputs.mode }} ${{ github.event.inputs.target }}
 
       - name: Cleanup commit1
         if: always()
@@ -157,7 +170,7 @@ jobs:
 
       - name: Benchmark ${{ github.event.inputs.commit2 }}
         working-directory: tlsn-commit2/crates/harness
-        run: ${{ github.workspace }}/_scripts/.github/workflows/bench-commit.sh commit2 ${{ github.event.inputs.mode }}
+        run: ${{ github.workspace }}/_scripts/.github/workflows/bench-commit.sh commit2 ${{ github.event.inputs.mode }} ${{ github.event.inputs.target }}
 
       - name: Cleanup commit2
         if: always()
@@ -189,8 +202,14 @@ jobs:
           if [ "${{ github.event.inputs.mode }}" = "precise" ]; then
             CONFIGS="bench bench_bandwidth_sweep bench_latency_sweep bench_download_sweep"
           fi
+          TARGETS="native browser"
+          if [ "${{ github.event.inputs.target }}" = "native" ]; then
+            TARGETS="native"
+          elif [ "${{ github.event.inputs.target }}" = "browser" ] || [ "${{ github.event.inputs.target }}" = "wasm" ]; then
+            TARGETS="browser"
+          fi
           FAILED=0
-          for target in native browser; do
+          for target in $TARGETS; do
             echo "## ${target^} Benchmark Analysis" >> $GITHUB_STEP_SUMMARY
             for config in $CONFIGS; do
               echo "### ${config}" >> $GITHUB_STEP_SUMMARY

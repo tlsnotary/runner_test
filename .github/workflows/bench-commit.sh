@@ -2,10 +2,12 @@
 #
 # Build and benchmark a single commit checkout.
 #
-# Usage: bench-commit.sh <label> <mode>
+# Usage: bench-commit.sh <label> <mode> [target]
 #
 #   label   identifier used for output filenames (e.g. commit1, commit2)
 #   mode    "quick" (3 samples, bench.toml only) or "precise" (5 samples + sweeps)
+#   target  "all" (default), "native", "browser", or "wasm" (alias of browser,
+#           which runs the wasm build inside headless Chrome)
 #
 # Must be run from the harness directory (e.g. tlsn-commit1/crates/harness).
 # Outputs CSV files to /tmp/benchmark-results/<label>-<target>-<config>.csv
@@ -14,6 +16,21 @@ set -euo pipefail
 
 LABEL="$1"
 MODE="$2"
+TARGET="${3:-all}"
+
+# normalize: wasm is the browser target (wasm-in-Chrome)
+if [[ "$TARGET" == "wasm" ]]; then
+  TARGET="browser"
+fi
+
+case "$TARGET" in
+  all) TARGETS="native browser" ;;
+  native|browser) TARGETS="$TARGET" ;;
+  *)
+    echo "Invalid target: $TARGET (use all|native|browser|wasm)" >&2
+    exit 1
+    ;;
+esac
 
 RESULTS_DIR="/tmp/benchmark-results"
 mkdir -p "$RESULTS_DIR"
@@ -49,7 +66,7 @@ run_bench() {
   cp metrics.csv "${RESULTS_DIR}/${LABEL}-${target}-${config%.toml}.csv"
 }
 
-for target in native browser; do
+for target in $TARGETS; do
   echo "=== Running ${target} benchmarks ==="
   run_bench "$target" bench.toml "$SAMPLES_ARGS"
 
