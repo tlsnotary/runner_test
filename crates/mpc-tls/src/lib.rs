@@ -4,6 +4,7 @@
 #![deny(clippy::all)]
 #![forbid(unsafe_code)]
 
+pub mod client;
 mod config;
 mod decode;
 mod error;
@@ -18,17 +19,16 @@ pub use error::MpcTlsError;
 pub use follower::MpcTlsFollower;
 pub use leader::MpcTlsLeader;
 
-use std::{future::Future, pin::Pin, sync::Arc};
+use std::sync::Arc;
 
 use mpz_memory_core::{
-    binary::{Binary, U8},
     Array,
+    binary::{Binary, U8},
 };
 use mpz_vm_core::Vm as VmTrait;
 
 use tokio::sync::Mutex;
 
-pub(crate) type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send + Sync + 'static>>;
 /// Virtual machine type.
 pub type Vm = Arc<Mutex<dyn VmTrait<Binary> + Send + Sync + 'static>>;
 

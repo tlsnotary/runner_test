@@ -1,10 +1,10 @@
 //! Transcript fixtures for testing.
 
 use aead::Payload as AeadPayload;
-use aes_gcm::{aead::Aead, Aes128Gcm, NewAead};
+use aes_gcm::{Aes128Gcm, NewAead, aead::Aead};
 #[allow(deprecated)]
 use generic_array::GenericArray;
-use rand::{rngs::StdRng, Rng, SeedableRng};
+use rand::{Rng, SeedableRng, rngs::StdRng};
 use tls_core::msgs::{
     base::Payload,
     codec::Codec,
@@ -14,7 +14,7 @@ use tls_core::msgs::{
 };
 
 use crate::{
-    connection::{TranscriptLength, VerifyData},
+    connection::TranscriptLength,
     fixtures::ConnectionFixture,
     transcript::{ContentType, Record, TlsTranscript},
 };
@@ -54,46 +54,38 @@ impl TranscriptGenerator {
 
         let time = tlsn.connection_info.time;
         let version = tlsn.connection_info.version;
-        let server_cert_chain = tlsn.server_cert_data.certs;
-        let server_signature = tlsn.server_cert_data.sig;
-        let cert_binding = tlsn.server_cert_data.binding;
 
         let cf_vd: [u8; 12] = rng.random();
         let sf_vd: [u8; 12] = rng.random();
 
-        let verify_data = VerifyData {
-            client_finished: cf_vd.to_vec(),
-            server_finished: sf_vd.to_vec(),
-        };
+        let client_finished = self.gen_finished_record(cf_vd);
+        let server_finished = self.gen_finished_record(sf_vd);
 
-        let sent = self.gen_records(cf_vd, sent);
-        let recv = self.gen_records(sf_vd, recv);
+        let mut sent = self.gen_app_records(sent);
+        let mut recv = self.gen_app_records(recv);
 
-        TlsTranscript::new(
+        sent.insert(0, client_finished);
+        recv.insert(0, server_finished);
+
+        TlsTranscript {
             time,
             version,
-            Some(server_cert_chain),
-            Some(server_signature),
-            cert_binding,
-            verify_data,
+            server_signature: Some(tlsn.server_cert_data.sig),
+            server_cert_chain: Some(tlsn.server_cert_data.certs),
+            certificate_binding: tlsn.server_cert_data.binding,
+            cf_hash: None,
+            session_hash: None,
+            sf_hash: None,
             sent,
             recv,
-        )
-        .unwrap()
+        }
     }
 
-    fn gen_records(&self, vd: [u8; 12], plaintext: &[u8]) -> Vec<Record> {
-        let mut records = Vec::new();
-
-        let handshake = self.gen_handshake(vd);
-        records.push(handshake);
-
-        for (seq, msg) in (1_u64..).zip(plaintext.chunks(RECORD_SIZE)) {
-            let record = self.gen_app_data(seq, msg);
-            records.push(record);
-        }
-
-        records
+    fn gen_app_records(&self, plaintext: &[u8]) -> Vec<Record> {
+        (1_u64..)
+            .zip(plaintext.chunks(RECORD_SIZE))
+            .map(|(seq, msg)| self.gen_app_data(seq, msg))
+            .collect()
     }
 
     fn gen_app_data(&self, seq: u64, plaintext: &[u8]) -> Record {
@@ -124,7 +116,7 @@ impl TranscriptGenerator {
         }
     }
 
-    fn gen_handshake(&self, vd: [u8; 12]) -> Record {
+    fn gen_finished_record(&self, vd: [u8; 12]) -> Record {
         let seq = 0_u64;
         let explicit_nonce = seq.to_be_bytes();
 
@@ -150,7 +142,7 @@ impl TranscriptGenerator {
         let tag = ciphertext.split_off(ciphertext.len() - 16);
 
         Record {
-            seq,
+            seq: 0,
             typ: ContentType::Handshake,
             plaintext: Some(plaintext),
             explicit_nonce: explicit_nonce.to_vec(),

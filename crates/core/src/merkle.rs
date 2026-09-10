@@ -1,7 +1,8 @@
 //! Merkle tree types.
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
-use utils::iter::DuplicateCheck;
 
 use crate::hash::{Hash, HashAlgId, HashAlgorithm, TypedHash};
 
@@ -47,7 +48,7 @@ impl MerkleProof {
 
         let (indices, leaves): (Vec<_>, Vec<_>) = leaves.into_iter().unzip();
 
-        if indices.iter().contains_dups() {
+        if indices.len() != indices.iter().collect::<HashSet<_>>().len() {
             return Err(MerkleError::new("duplicate leaf indices provided"));
         }
 
@@ -181,9 +182,11 @@ mod test {
 
         let proof = tree.proof(&[2, 3, 4]);
 
-        assert!(proof
-            .verify(&hasher, &tree.root(), choose_leaves([2, 3, 4], &leaves))
-            .is_ok());
+        assert!(
+            proof
+                .verify(&hasher, &tree.root(), choose_leaves([2, 3, 4], &leaves))
+                .is_ok()
+        );
     }
 
     #[rstest]
@@ -265,9 +268,11 @@ mod test {
 
         let proof = tree.proof(&[2, 3, 4]);
 
-        assert!(proof
-            .verify(&hasher, &tree.root(), choose_leaves([2, 2, 3], &leaves))
-            .is_err());
+        assert!(
+            proof
+                .verify(&hasher, &tree.root(), choose_leaves([2, 2, 3], &leaves))
+                .is_err()
+        );
     }
 
     #[rstest]
@@ -290,13 +295,17 @@ mod test {
         proof2.leaf_count -= 1;
 
         // Fail because leaf count is wrong.
-        assert!(proof1
-            .verify(&hasher, &tree.root(), choose_leaves([2, 3, 4], &leaves))
-            .is_err());
+        assert!(
+            proof1
+                .verify(&hasher, &tree.root(), choose_leaves([2, 3, 4], &leaves))
+                .is_err()
+        );
 
-        assert!(proof2
-            .verify(&hasher, &tree.root(), choose_leaves([2, 3, 4], &leaves))
-            .is_err());
+        assert!(
+            proof2
+                .verify(&hasher, &tree.root(), choose_leaves([2, 3, 4], &leaves))
+                .is_err()
+        );
     }
 
     #[rstest]
@@ -333,8 +342,10 @@ mod test {
         let proof = tree.proof(&[2, 3, 4]);
 
         // Trying to verify less leaves than what was included in the proof.
-        assert!(proof
-            .verify(&hasher, &tree.root(), choose_leaves([2, 3], &leaves))
-            .is_err());
+        assert!(
+            proof
+                .verify(&hasher, &tree.root(), choose_leaves([2, 3], &leaves))
+                .is_err()
+        );
     }
 }

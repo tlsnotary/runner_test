@@ -1,14 +1,15 @@
 use crate::{
-    msg::{Message, StartHandshake},
-    record_layer::{aead::MpcAesGcm, RecordLayer},
     Config, MpcTlsError, Role, SessionKeys, Vm,
+    msg::{Message, ServerHello},
+    record_layer::{RecordLayer, aead::MpcAesGcm},
+    utils::{alloc_session, flush_prf, verify_transcript},
 };
-use hmac_sha256::{MpcPrf, PrfOutput};
+use hmac_sha256::{MSMode, Prf, PrfConfig};
 use ke::KeyExchange;
 use key_exchange::{self as ke, MpcKeyExchange};
 use mpz_common::{Context, Flush};
-use mpz_core::{bitvec::BitVec, Block};
-use mpz_memory_core::{DecodeFutureTyped, MemoryExt};
+use mpz_core::{Block, bitvec::BitVec};
+use mpz_memory_core::DecodeFutureTyped;
 use mpz_ole::{Receiver as OLEReceiver, Sender as OLESender};
 use mpz_ot::{
     rcot::{RCOTReceiver, RCOTSender},
@@ -22,9 +23,10 @@ use serio::stream::IoStreamExt;
 use std::mem;
 use tls_core::msgs::enums::NamedGroup;
 use tlsn_core::{
-    connection::{CertBinding, CertBindingV1_2, TlsVersion, VerifyData},
+    connection::{CertBinding, CertBindingV1_2, TlsVersion},
     transcript::TlsTranscript,
 };
+
 use tracing::{debug, instrument};
 
 // Maximum handshake time difference in seconds.
@@ -64,7 +66,7 @@ impl MpcTlsFollower {
             )),
         )) as Box<dyn KeyExchange + Send + Sync>;
 
-        let prf = MpcPrf::new(config.prf);
+        let prf = Prf::new(PrfConfig::new(config.prf, MSMode::Standard));
 
         let encrypter = MpcAesGcm::new(
             ShareConversionReceiver::new(OLEReceiver::new(AnyReceiver::new(
@@ -105,41 +107,18 @@ impl MpcTlsFollower {
             return Err(MpcTlsError::state("must be in init state to allocate"));
         };
 
-        let (keys, cf_vd, sf_vd, sw_mac_key) = {
-            let vm = &mut (*vm
+        let (keys, cf_vd, sf_vd) = {
+            let mut vm = vm
                 .try_lock()
-                .map_err(|_| MpcTlsError::other("VM lock is held"))?);
+                .map_err(|_| MpcTlsError::other("VM lock is held"))?;
 
-            let pms = ke.alloc(vm)?;
-            let PrfOutput { keys, cf_vd, sf_vd } = prf.alloc(vm, pms)?;
-            record_layer.set_keys(
-                keys.client_write_key,
-                keys.client_iv,
-                keys.server_write_key,
-                keys.server_iv,
-            )?;
-
-            let cf_vd = vm.decode(cf_vd).map_err(MpcTlsError::alloc)?;
-            let sf_vd = vm.decode(sf_vd).map_err(MpcTlsError::alloc)?;
-
-            let server_write_mac_key = record_layer.alloc(
-                vm,
-                self.config.max_sent_records,
-                self.config.max_recv_records_online,
-                self.config.max_sent,
-                self.config.max_recv_online,
-                self.config.max_recv,
-            )?;
-
-            (keys, cf_vd, sf_vd, server_write_mac_key)
-        };
-
-        let keys: SessionKeys = SessionKeys {
-            client_write_key: keys.client_write_key,
-            client_write_iv: keys.client_iv,
-            server_write_key: keys.server_write_key,
-            server_write_iv: keys.server_iv,
-            server_write_mac_key: sw_mac_key,
+            alloc_session(
+                &mut *vm,
+                &self.config,
+                &mut *ke,
+                &mut prf,
+                &mut record_layer,
+            )?
         };
 
         self.state = State::Setup {
@@ -164,7 +143,6 @@ impl MpcTlsFollower {
             mut record_layer,
             cf_vd,
             sf_vd,
-            ..
         } = self.state.take()
         else {
             return Err(MpcTlsError::state("must be in setup state to preprocess"));
@@ -177,28 +155,34 @@ impl MpcTlsFollower {
                 .map_err(|_| MpcTlsError::other("VM lock is held"))?;
             self.ctx
                 .try_join3(
-                    async move |ctx| {
-                        ke.setup(ctx)
-                            .await
-                            .map(|_| ke)
-                            .map_err(MpcTlsError::preprocess)
+                    move |ctx| {
+                        Box::pin(async move {
+                            ke.setup(ctx)
+                                .await
+                                .map(|_| ke)
+                                .map_err(MpcTlsError::preprocess)
+                        })
                     },
-                    async move |ctx| {
-                        record_layer
-                            .preprocess(ctx)
-                            .await
-                            .map(|_| record_layer)
-                            .map_err(MpcTlsError::preprocess)
+                    move |ctx| {
+                        Box::pin(async move {
+                            record_layer
+                                .preprocess(ctx)
+                                .await
+                                .map(|_| record_layer)
+                                .map_err(MpcTlsError::preprocess)
+                        })
                     },
-                    async move |ctx| {
-                        vm.preprocess(ctx).await.map_err(MpcTlsError::preprocess)?;
-                        vm.flush(ctx).await.map_err(MpcTlsError::preprocess)?;
+                    move |ctx| {
+                        Box::pin(async move {
+                            vm.preprocess(ctx).await.map_err(MpcTlsError::preprocess)?;
+                            vm.flush(ctx).await.map_err(MpcTlsError::preprocess)?;
 
-                        Ok::<_, MpcTlsError>(())
+                            Ok::<_, MpcTlsError>(())
+                        })
                     },
                 )
                 .await
-                .map_err(MpcTlsError::hs)??
+                .map_err(MpcTlsError::preprocess)??
         };
 
         self.state = State::Ready {
@@ -223,18 +207,15 @@ impl MpcTlsFollower {
             mut record_layer,
             cf_vd: mut cf_vd_fut,
             sf_vd: mut sf_vd_fut,
-            ..
         } = self.state.take()
         else {
             return Err(MpcTlsError::state("must be in ready state to run"));
         };
 
-        let mut time = None;
         let mut client_random = None;
-        let mut server_random = None;
-        let mut server_key = None;
-        let mut cf_vd = None;
-        let mut sf_vd = None;
+        let mut server_hello: Option<ServerHello> = None;
+        let mut expected_cf_vd = None;
+        let mut expected_sf_vd = None;
         loop {
             let msg: Message = self.ctx.io_mut().expect_next().await?;
             match msg {
@@ -243,12 +224,12 @@ impl MpcTlsFollower {
                         return Err(MpcTlsError::hs("client random already set"));
                     }
 
-                    prf.set_client_random(random.random)?;
-                    client_random = Some(random.random);
+                    prf.set_client_random(random);
+                    client_random = Some(random);
                 }
-                Message::StartHandshake(StartHandshake { time: prover_time }) => {
-                    if time.is_some() {
-                        return Err(MpcTlsError::hs("time already set"));
+                Message::ServerHello(hello) => {
+                    if server_hello.is_some() {
+                        return Err(MpcTlsError::hs("server hello already set"));
                     }
 
                     let this_time = web_time::UNIX_EPOCH
@@ -256,36 +237,20 @@ impl MpcTlsFollower {
                         .expect("system time is available")
                         .as_secs();
 
-                    if prover_time.abs_diff(this_time) > MAX_TIME_DIFF {
+                    if hello.time.abs_diff(this_time) > MAX_TIME_DIFF {
                         return Err(MpcTlsError::hs("handshake time difference exceeds limit"));
                     }
 
-                    time = Some(prover_time);
-                }
-                Message::SetServerRandom(random) => {
-                    if server_random.is_some() {
-                        return Err(MpcTlsError::hs("server random already set"));
-                    }
+                    prf.set_server_random(hello.random)?;
 
-                    prf.set_server_random(random.random)?;
-                    server_random = Some(random.random);
-                }
-                Message::SetServerKey(key) => {
-                    if server_key.is_some() {
-                        return Err(MpcTlsError::hs("server key already set"));
-                    }
-
-                    let key = key.key;
-                    let NamedGroup::secp256r1 = key.group else {
+                    let NamedGroup::secp256r1 = hello.key.group else {
                         return Err(MpcTlsError::hs("unsupported server key group"));
                     };
 
                     ke.set_server_key(
-                        p256::PublicKey::from_sec1_bytes(&key.key)
+                        p256::PublicKey::from_sec1_bytes(&hello.key.key)
                             .map_err(|_| MpcTlsError::hs("failed to parse server key"))?,
                     )?;
-
-                    server_key = Some(key);
 
                     let mut vm = vm
                         .try_lock()
@@ -294,18 +259,15 @@ impl MpcTlsFollower {
                     ke.compute_shares(&mut self.ctx).await?;
                     ke.assign(&mut (*vm))?;
 
-                    while prf.wants_flush() {
-                        prf.flush(&mut *vm)?;
-                        vm.execute_all(&mut self.ctx)
-                            .await
-                            .map_err(MpcTlsError::hs)?;
-                    }
+                    flush_prf(&mut prf, &mut *vm, &mut self.ctx).await?;
 
                     ke.finalize().await?;
                     record_layer.setup(&mut self.ctx).await?;
+
+                    server_hello = Some(hello);
                 }
-                Message::ClientFinishedVd(vd) => {
-                    if cf_vd.is_some() {
+                Message::ClientFinishedVd(handshake_hash) => {
+                    if expected_cf_vd.is_some() {
                         return Err(MpcTlsError::hs("client finished VD already computed"));
                     }
 
@@ -313,24 +275,18 @@ impl MpcTlsFollower {
                         .try_lock()
                         .map_err(|_| MpcTlsError::other("VM lock is held"))?;
 
-                    prf.set_cf_hash(vd.handshake_hash)?;
+                    prf.set_cf_hash(handshake_hash)?;
+                    flush_prf(&mut prf, &mut *vm, &mut self.ctx).await?;
 
-                    while prf.wants_flush() {
-                        prf.flush(&mut *vm)?;
-                        vm.execute_all(&mut self.ctx)
-                            .await
-                            .map_err(MpcTlsError::hs)?;
-                    }
-
-                    cf_vd = Some(
+                    expected_cf_vd = Some(
                         cf_vd_fut
                             .try_recv()
                             .map_err(MpcTlsError::hs)?
                             .ok_or(MpcTlsError::hs("client finished VD not computed"))?,
                     );
                 }
-                Message::ServerFinishedVd(vd) => {
-                    if sf_vd.is_some() {
+                Message::ServerFinishedVd(handshake_hash) => {
+                    if expected_sf_vd.is_some() {
                         return Err(MpcTlsError::hs("server finished VD already computed"));
                     }
 
@@ -338,16 +294,10 @@ impl MpcTlsFollower {
                         .try_lock()
                         .map_err(|_| MpcTlsError::other("VM lock is held"))?;
 
-                    prf.set_sf_hash(vd.handshake_hash)?;
+                    prf.set_sf_hash(handshake_hash)?;
+                    flush_prf(&mut prf, &mut *vm, &mut self.ctx).await?;
 
-                    while prf.wants_flush() {
-                        prf.flush(&mut *vm)?;
-                        vm.execute_all(&mut self.ctx)
-                            .await
-                            .map_err(MpcTlsError::hs)?;
-                    }
-
-                    sf_vd = Some(
+                    expected_sf_vd = Some(
                         sf_vd_fut
                             .try_recv()
                             .map_err(MpcTlsError::hs)?
@@ -355,27 +305,21 @@ impl MpcTlsFollower {
                     );
                 }
                 Message::Encrypt(encrypt) => {
-                    record_layer
-                        .push_encrypt(
-                            encrypt.typ,
-                            encrypt.version,
-                            encrypt.len,
-                            encrypt.plaintext,
-                            encrypt.mode,
-                        )
-                        .map_err(MpcTlsError::record_layer)?;
+                    record_layer.push_encrypt(
+                        encrypt.typ,
+                        encrypt.version,
+                        encrypt.len,
+                        encrypt.plaintext,
+                    )?;
                 }
                 Message::Decrypt(decrypt) => {
-                    record_layer
-                        .push_decrypt(
-                            decrypt.typ,
-                            decrypt.version,
-                            decrypt.explicit_nonce,
-                            decrypt.ciphertext,
-                            decrypt.tag,
-                            decrypt.mode,
-                        )
-                        .map_err(MpcTlsError::record_layer)?;
+                    record_layer.push_decrypt(
+                        decrypt.typ,
+                        decrypt.version,
+                        decrypt.explicit_nonce,
+                        decrypt.ciphertext,
+                        decrypt.tag,
+                    )?;
                 }
                 Message::StartTraffic => {
                     record_layer.start_traffic();
@@ -398,35 +342,32 @@ impl MpcTlsFollower {
 
         debug!("committed");
 
-        let time = time.ok_or(MpcTlsError::hs("time was not set"))?;
-        let server_key = server_key.ok_or(MpcTlsError::hs("server key not set"))?;
+        let server_hello = server_hello.ok_or(MpcTlsError::hs("server hello not set"))?;
         let client_random = client_random.ok_or(MpcTlsError::hs("client random not set"))?;
-        let server_random = server_random.ok_or(MpcTlsError::hs("client random not set"))?;
-        let cf_vd = cf_vd.ok_or(MpcTlsError::hs("client finished VD not computed"))?;
-        let sf_vd = sf_vd.ok_or(MpcTlsError::hs("server finished VD not computed"))?;
+        let expected_cf_vd =
+            expected_cf_vd.ok_or(MpcTlsError::hs("client finished VD not computed"))?;
+        let expected_sf_vd =
+            expected_sf_vd.ok_or(MpcTlsError::hs("server finished VD not computed"))?;
 
-        let handshake_data = CertBinding::V1_2(CertBindingV1_2 {
+        let binding = CertBinding::V1_2(CertBindingV1_2 {
             client_random,
-            server_random,
-            server_ephemeral_key: server_key
+            server_random: server_hello.random,
+            server_ephemeral_key: server_hello
+                .key
                 .try_into()
                 .expect("only supported key scheme should have been accepted"),
         });
 
-        let transcript = TlsTranscript::new(
-            time,
-            TlsVersion::V1_2,
-            None,
-            None,
-            handshake_data,
-            VerifyData {
-                client_finished: cf_vd.to_vec(),
-                server_finished: sf_vd.to_vec(),
-            },
-            sent_records,
-            recv_records,
-        )
-        .map_err(MpcTlsError::other)?;
+        let transcript = TlsTranscript::builder()
+            .time(server_hello.time)
+            .version(TlsVersion::V1_2)
+            .certificate_binding(binding)
+            .records_sent(sent_records)
+            .records_recv(recv_records)
+            .build()
+            .map_err(MpcTlsError::other)?;
+
+        verify_transcript(&transcript, expected_cf_vd, expected_sf_vd)?;
 
         Ok((self.ctx, transcript))
     }
@@ -436,13 +377,13 @@ enum State {
     Init {
         vm: Vm,
         ke: Box<dyn KeyExchange + Send + Sync + 'static>,
-        prf: MpcPrf,
+        prf: Prf,
         record_layer: RecordLayer,
     },
     Setup {
         vm: Vm,
         ke: Box<dyn KeyExchange + Send + Sync + 'static>,
-        prf: MpcPrf,
+        prf: Prf,
         record_layer: RecordLayer,
         cf_vd: DecodeFutureTyped<BitVec, [u8; 12]>,
         sf_vd: DecodeFutureTyped<BitVec, [u8; 12]>,
@@ -450,7 +391,7 @@ enum State {
     Ready {
         vm: Vm,
         ke: Box<dyn KeyExchange + Send + Sync + 'static>,
-        prf: MpcPrf,
+        prf: Prf,
         record_layer: RecordLayer,
         cf_vd: DecodeFutureTyped<BitVec, [u8; 12]>,
         sf_vd: DecodeFutureTyped<BitVec, [u8; 12]>,
@@ -466,11 +407,11 @@ impl State {
 
 impl std::fmt::Debug for State {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Init { .. } => f.debug_struct("Init").finish_non_exhaustive(),
-            Self::Setup { .. } => f.debug_struct("Setup").finish_non_exhaustive(),
-            Self::Ready { .. } => f.debug_struct("Ready").finish_non_exhaustive(),
-            Self::Error => write!(f, "Error"),
-        }
+        f.write_str(match self {
+            Self::Init { .. } => "Init",
+            Self::Setup { .. } => "Setup",
+            Self::Ready { .. } => "Ready",
+            Self::Error => "Error",
+        })
     }
 }

@@ -11,8 +11,8 @@ use aead::MpcAesGcm;
 use futures::TryFutureExt;
 use mpz_common::{Context, Task};
 use mpz_memory_core::{
-    binary::{Binary, U8},
     Array,
+    binary::{Binary, U8},
 };
 use mpz_vm_core::Vm as VmTrait;
 use rand::RngCore;
@@ -26,8 +26,8 @@ use tokio::sync::Mutex;
 use tracing::{debug, instrument};
 
 use crate::{
-    record_layer::{aes_gcm::AesGcm, decrypt::DecryptOp, encrypt::EncryptOp},
     MpcTlsError, Role, Vm,
+    record_layer::{aes_gcm::AesGcm, decrypt::DecryptOp, encrypt::EncryptOp},
 };
 pub(crate) use decrypt::DecryptMode;
 pub(crate) use encrypt::EncryptMode;
@@ -59,7 +59,7 @@ enum State {
         sent_records: Vec<Record>,
         recv_records: Vec<Record>,
     },
-    Complete {},
+    Complete,
     Error,
 }
 
@@ -75,7 +75,7 @@ pub(crate) struct RecordLayer {
     write_seq: u64,
     read_seq: u64,
     encrypter: Arc<Mutex<MpcAesGcm>>,
-    decrypt: Arc<Mutex<MpcAesGcm>>,
+    decrypter: Arc<Mutex<MpcAesGcm>>,
     aes_gcm: AesGcm,
     state: State,
     /// Whether the record layer has started processing application data.
@@ -101,13 +101,13 @@ pub(crate) struct RecordLayer {
 
 impl RecordLayer {
     /// Creates a new record layer.
-    pub(crate) fn new(role: Role, encrypt: MpcAesGcm, decrypt: MpcAesGcm) -> Self {
+    pub(crate) fn new(role: Role, encrypter: MpcAesGcm, decrypter: MpcAesGcm) -> Self {
         Self {
             role,
             write_seq: 0,
             read_seq: 0,
-            encrypter: Arc::new(Mutex::new(encrypt)),
-            decrypt: Arc::new(Mutex::new(decrypt)),
+            encrypter: Arc::new(Mutex::new(encrypter)),
+            decrypter: Arc::new(Mutex::new(decrypter)),
             aes_gcm: AesGcm::new(role),
             state: State::Init,
             started: false,
@@ -155,7 +155,7 @@ impl RecordLayer {
             .map_err(|_| MpcTlsError::other("encrypt lock is held"))?;
 
         let mut decrypt = self
-            .decrypt
+            .decrypter
             .try_lock()
             .map_err(|_| MpcTlsError::other("decrypt lock is held"))?;
 
@@ -199,15 +199,15 @@ impl RecordLayer {
             .try_lock_owned()
             .map_err(|_| MpcTlsError::other("encrypt lock is held"))?;
         let mut decrypt = self
-            .decrypt
+            .decrypter
             .clone()
             .try_lock_owned()
             .map_err(|_| MpcTlsError::other("decrypt lock is held"))?;
 
         // Preprocesses GHASH keys in parallel.
         ctx.try_join(
-            async move |ctx| encrypt.preprocess(ctx).await,
-            async move |ctx| decrypt.preprocess(ctx).await,
+            move |ctx| Box::pin(async move { encrypt.preprocess(ctx).await }),
+            move |ctx| Box::pin(async move { decrypt.preprocess(ctx).await }),
         )
         .await
         .map_err(MpcTlsError::record_layer)?
@@ -229,7 +229,7 @@ impl RecordLayer {
             .try_lock()
             .map_err(|_| MpcTlsError::other("encrypt lock is held"))?;
         let mut decrypt = self
-            .decrypt
+            .decrypter
             .try_lock()
             .map_err(|_| MpcTlsError::other("decrypt lock is held"))?;
 
@@ -250,15 +250,15 @@ impl RecordLayer {
             .try_lock_owned()
             .map_err(|_| MpcTlsError::other("encrypt lock is held"))?;
         let mut decrypt = self
-            .decrypt
+            .decrypter
             .clone()
             .try_lock_owned()
             .map_err(|_| MpcTlsError::other("decrypt lock is held"))?;
 
         // Computes GHASH keys in parallel.
         ctx.try_join(
-            async move |ctx| encrypt.setup(ctx).await,
-            async move |ctx| decrypt.setup(ctx).await,
+            move |ctx| Box::pin(async move { encrypt.setup(ctx).await }),
+            move |ctx| Box::pin(async move { decrypt.setup(ctx).await }),
         )
         .await
         .map_err(MpcTlsError::record_layer)?
@@ -289,7 +289,6 @@ impl RecordLayer {
         version: ProtocolVersion,
         len: usize,
         plaintext: Option<Vec<u8>>,
-        mode: EncryptMode,
     ) -> Result<(), MpcTlsError> {
         if self.encrypt_buffer.len() >= MAX_BUFFER_SIZE {
             return Err(MpcTlsError::peer("encrypt buffer is full"));
@@ -299,6 +298,19 @@ impl RecordLayer {
                 self.sent, len, self.max_sent
             )));
         }
+
+        // Only the contents of application data records is private, everything
+        // else is public so both parties can follow the connection state.
+        // The content type is asserted by the leader, which is safe because
+        // mislabeling can only hurt the leader itself: claiming
+        // `ApplicationData` for a protocol record hides nothing from the
+        // follower that the protocol depends on (the transcript still commits
+        // to it, and `check_close_notify` rejects a hidden closing alert),
+        // while the converse reveals the leader's own data.
+        let mode = match typ {
+            ContentType::ApplicationData => EncryptMode::Private,
+            _ => EncryptMode::Public,
+        };
 
         let (seq, explicit_nonce, aad) = self.next_write(typ, version, len);
         self.sent += len;
@@ -323,16 +335,24 @@ impl RecordLayer {
         explicit_nonce: Vec<u8>,
         ciphertext: Vec<u8>,
         tag: Vec<u8>,
-        mode: DecryptMode,
     ) -> Result<(), MpcTlsError> {
         if self.decrypt_buffer.len() >= MAX_BUFFER_SIZE {
             return Err(MpcTlsError::peer("decrypt buffer is full"));
         } else if self.recv + ciphertext.len() > self.max_recv {
             return Err(MpcTlsError::record_layer(format!(
                 "attempted to receive more data than was configured, increase `max_recv` in the config: current={}, additional={}, max={}",
-                self.recv, ciphertext.len(), self.max_recv
+                self.recv,
+                ciphertext.len(),
+                self.max_recv
             )));
         }
+
+        // See `push_encrypt` for why deriving the mode from the leader-asserted
+        // content type is safe.
+        let mode = match typ {
+            ContentType::ApplicationData => DecryptMode::Private,
+            _ => DecryptMode::Public,
+        };
 
         let (seq, aad) = self.next_read(typ, version, ciphertext.len());
         self.recv += ciphertext.len();
@@ -401,7 +421,7 @@ impl RecordLayer {
             .map_err(|_| MpcTlsError::record_layer("encrypt lock is held"))?;
 
         let mut decrypter = self
-            .decrypt
+            .decrypter
             .try_lock()
             .map_err(|_| MpcTlsError::record_layer("decrypt lock is held"))?;
 
@@ -452,18 +472,24 @@ impl RecordLayer {
         // Run tag computation and VM in parallel.
         let (mut tags, _) = ctx
             .try_join(
-                async move |ctx| {
-                    verify_tags
-                        .run(ctx)
-                        .map_err(MpcTlsError::record_layer)
-                        .await?;
+                move |ctx| {
+                    Box::pin(async move {
+                        verify_tags
+                            .run(ctx)
+                            .map_err(MpcTlsError::record_layer)
+                            .await?;
 
-                    compute_tags
-                        .run(ctx)
-                        .map_err(MpcTlsError::record_layer)
-                        .await
+                        compute_tags
+                            .run(ctx)
+                            .map_err(MpcTlsError::record_layer)
+                            .await
+                    })
                 },
-                async move |ctx| vm.execute_all(ctx).map_err(MpcTlsError::record_layer).await,
+                move |ctx| {
+                    Box::pin(
+                        async move { vm.execute_all(ctx).map_err(MpcTlsError::record_layer).await },
+                    )
+                },
             )
             .await
             .map_err(MpcTlsError::record_layer)??;
@@ -545,7 +571,7 @@ impl RecordLayer {
             .map_err(|_| MpcTlsError::record_layer("VM lock is held"))?;
 
         let mut decrypter = self
-            .decrypt
+            .decrypter
             .try_lock()
             .map_err(|_| MpcTlsError::record_layer("decrypt lock is held"))?;
 
@@ -586,7 +612,7 @@ impl RecordLayer {
             });
         }
 
-        self.state = State::Complete {};
+        self.state = State::Complete;
 
         Ok((sent_records, recv_records))
     }

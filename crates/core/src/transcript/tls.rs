@@ -1,250 +1,44 @@
 //! TLS transcript.
 
 use crate::{
-    connection::{
-        CertBinding, CertBindingV1_2, ServerEphemKey, ServerSignature, TlsVersion, VerifyData,
-    },
-    transcript::{Direction, Transcript},
+    connection::{CertBinding, ServerSignature, TlsVersion},
+    transcript::{Direction, Transcript, tls::builder::SfHashInput},
     webpki::CertificateDer,
 };
-use tls_core::msgs::{
-    alert::AlertMessagePayload,
-    codec::{Codec, Reader},
-    enums::{AlertDescription, ProtocolVersion},
-    handshake::{HandshakeMessagePayload, HandshakePayload},
-};
 
-/// TLS record content type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum ContentType {
-    /// Change cipher spec protocol.
-    ChangeCipherSpec,
-    /// Alert protocol.
-    Alert,
-    /// Handshake protocol.
-    Handshake,
-    /// Application data protocol.
-    ApplicationData,
-    /// Heartbeat protocol.
-    Heartbeat,
-    /// Unknown protocol.
-    Unknown(u8),
-}
+use sha2::{Digest, Sha256};
 
-impl From<ContentType> for tls_core::msgs::enums::ContentType {
-    fn from(content_type: ContentType) -> Self {
-        match content_type {
-            ContentType::ChangeCipherSpec => tls_core::msgs::enums::ContentType::ChangeCipherSpec,
-            ContentType::Alert => tls_core::msgs::enums::ContentType::Alert,
-            ContentType::Handshake => tls_core::msgs::enums::ContentType::Handshake,
-            ContentType::ApplicationData => tls_core::msgs::enums::ContentType::ApplicationData,
-            ContentType::Heartbeat => tls_core::msgs::enums::ContentType::Heartbeat,
-            ContentType::Unknown(id) => tls_core::msgs::enums::ContentType::Unknown(id),
-        }
-    }
-}
-
-impl From<tls_core::msgs::enums::ContentType> for ContentType {
-    fn from(content_type: tls_core::msgs::enums::ContentType) -> Self {
-        match content_type {
-            tls_core::msgs::enums::ContentType::ChangeCipherSpec => ContentType::ChangeCipherSpec,
-            tls_core::msgs::enums::ContentType::Alert => ContentType::Alert,
-            tls_core::msgs::enums::ContentType::Handshake => ContentType::Handshake,
-            tls_core::msgs::enums::ContentType::ApplicationData => ContentType::ApplicationData,
-            tls_core::msgs::enums::ContentType::Heartbeat => ContentType::Heartbeat,
-            tls_core::msgs::enums::ContentType::Unknown(id) => ContentType::Unknown(id),
-        }
-    }
-}
+mod builder;
+pub use builder::TlsTranscriptBuilder;
 
 /// A transcript of TLS records sent and received by the prover.
+///
+/// # Invariants
+///
+/// * First record of `TlsTranscript::sent` or `TlsTranscript::recv` is the
+///   finished record.
+/// * Records are ordered but records which are not of type
+///   [`ContentType::ApplicationData`] can be missing.
+/// * Handshake related fields may be absent.
+/// * Plaintext of records may be absent.
 #[derive(Debug, Clone)]
 pub struct TlsTranscript {
-    time: u64,
-    version: TlsVersion,
-    server_cert_chain: Option<Vec<CertificateDer>>,
-    server_signature: Option<ServerSignature>,
-    certificate_binding: CertBinding,
-    sent: Vec<Record>,
-    recv: Vec<Record>,
+    pub(crate) time: u64,
+    pub(crate) version: TlsVersion,
+    pub(crate) server_signature: Option<ServerSignature>,
+    pub(crate) server_cert_chain: Option<Vec<CertificateDer>>,
+    pub(crate) certificate_binding: CertBinding,
+    pub(crate) sent: Vec<Record>,
+    pub(crate) recv: Vec<Record>,
+    pub(crate) cf_hash: Option<[u8; 32]>,
+    pub(crate) session_hash: Option<[u8; 32]>,
+    pub(crate) sf_hash: Option<SfHashInput>,
 }
 
 impl TlsTranscript {
-    /// Creates a new TLS transcript.
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        time: u64,
-        version: TlsVersion,
-        server_cert_chain: Option<Vec<CertificateDer>>,
-        server_signature: Option<ServerSignature>,
-        certificate_binding: CertBinding,
-        verify_data: VerifyData,
-        sent: Vec<Record>,
-        recv: Vec<Record>,
-    ) -> Result<Self, TlsTranscriptError> {
-        let mut sent_iter = sent.iter();
-        let mut recv_iter = recv.iter();
-
-        // Make sure the client finished verify data message was sent first.
-        if let Some(record) = sent_iter.next() {
-            let payload = record
-                .plaintext
-                .as_ref()
-                .ok_or(TlsTranscriptError::validation(
-                    "client finished message was hidden from the follower",
-                ))?;
-
-            let mut reader = Reader::init(payload);
-            let payload =
-                HandshakeMessagePayload::read_version(&mut reader, ProtocolVersion::TLSv1_2)
-                    .ok_or(TlsTranscriptError::validation(
-                        "first record sent was not a handshake message",
-                    ))?;
-
-            let HandshakePayload::Finished(vd) = payload.payload else {
-                return Err(TlsTranscriptError::validation(
-                    "first record sent was not a client finished message",
-                ));
-            };
-
-            if vd.0 != verify_data.client_finished {
-                return Err(TlsTranscriptError::validation(
-                    "inconsistent client finished verify data",
-                ));
-            }
-        } else {
-            return Err(TlsTranscriptError::validation(
-                "client finished was not sent",
-            ));
-        }
-
-        // Make sure the server finished verify data message was received first.
-        if let Some(record) = recv_iter.next() {
-            let payload = record
-                .plaintext
-                .as_ref()
-                .ok_or(TlsTranscriptError::validation(
-                    "server finished message was hidden from the follower",
-                ))?;
-
-            let mut reader = Reader::init(payload);
-            let payload =
-                HandshakeMessagePayload::read_version(&mut reader, ProtocolVersion::TLSv1_2)
-                    .ok_or(TlsTranscriptError::validation(
-                        "first record received was not a handshake message",
-                    ))?;
-
-            let HandshakePayload::Finished(vd) = payload.payload else {
-                return Err(TlsTranscriptError::validation(
-                    "first record received was not a server finished message",
-                ));
-            };
-
-            if vd.0 != verify_data.server_finished {
-                return Err(TlsTranscriptError::validation(
-                    "inconsistent server finished verify data",
-                ));
-            }
-        } else {
-            return Err(TlsTranscriptError::validation(
-                "server finished was not received",
-            ));
-        }
-
-        // Verify last record sent was either application data or close notify.
-        if let Some(record) = sent_iter.next_back() {
-            match record.typ {
-                ContentType::ApplicationData => {}
-                ContentType::Alert => {
-                    // Ensure the alert is a close notify.
-                    let payload =
-                        record
-                            .plaintext
-                            .as_ref()
-                            .ok_or(TlsTranscriptError::validation(
-                                "alert content was hidden from the follower",
-                            ))?;
-
-                    let mut reader = Reader::init(payload);
-                    let payload = AlertMessagePayload::read(&mut reader).ok_or(
-                        TlsTranscriptError::validation("alert message was malformed"),
-                    )?;
-
-                    let AlertDescription::CloseNotify = payload.description else {
-                        return Err(TlsTranscriptError::validation(
-                            "sent alert that is not close notify",
-                        ));
-                    };
-                }
-                typ => {
-                    return Err(TlsTranscriptError::validation(format!(
-                        "sent unexpected record content type: {typ:?}"
-                    )))
-                }
-            }
-        }
-
-        // Verify last record received was either application data or close notify.
-        if let Some(record) = recv_iter.next_back() {
-            match record.typ {
-                ContentType::ApplicationData => {}
-                ContentType::Alert => {
-                    // Ensure the alert is a close notify.
-                    let payload =
-                        record
-                            .plaintext
-                            .as_ref()
-                            .ok_or(TlsTranscriptError::validation(
-                                "alert content was hidden from the follower",
-                            ))?;
-
-                    let mut reader = Reader::init(payload);
-                    let payload = AlertMessagePayload::read(&mut reader).ok_or(
-                        TlsTranscriptError::validation("alert message was malformed"),
-                    )?;
-
-                    let AlertDescription::CloseNotify = payload.description else {
-                        return Err(TlsTranscriptError::validation(
-                            "received alert that is not close notify",
-                        ));
-                    };
-                }
-                typ => {
-                    return Err(TlsTranscriptError::validation(format!(
-                        "received unexpected record content type: {typ:?}"
-                    )))
-                }
-            }
-        }
-
-        // Ensure all other records were application data.
-        for record in sent_iter {
-            if record.typ != ContentType::ApplicationData {
-                return Err(TlsTranscriptError::validation(format!(
-                    "sent unexpected record content type: {:?}",
-                    record.typ
-                )));
-            }
-        }
-
-        for record in recv_iter {
-            if record.typ != ContentType::ApplicationData {
-                return Err(TlsTranscriptError::validation(format!(
-                    "received unexpected record content type: {:?}",
-                    record.typ
-                )));
-            }
-        }
-
-        Ok(Self {
-            time,
-            version,
-            server_cert_chain,
-            server_signature,
-            certificate_binding,
-            sent,
-            recv,
-        })
+    /// Returns a builder for [`TlsTranscript`].
+    pub fn builder<'a>() -> TlsTranscriptBuilder<'a> {
+        TlsTranscriptBuilder::default()
     }
 
     /// Returns the start time of the connection.
@@ -253,31 +47,21 @@ impl TlsTranscript {
     }
 
     /// Returns the TLS protocol version.
-    pub fn version(&self) -> &TlsVersion {
-        &self.version
+    pub fn version(&self) -> TlsVersion {
+        self.version
     }
 
-    /// Returns the server certificate chain.
-    pub fn server_cert_chain(&self) -> Option<&[CertificateDer]> {
-        self.server_cert_chain.as_deref()
-    }
-
-    /// Returns the server signature.
+    /// Returns the signature of the server.
     pub fn server_signature(&self) -> Option<&ServerSignature> {
         self.server_signature.as_ref()
     }
 
-    /// Returns the server ephemeral key used in the TLS handshake.
-    pub fn server_ephemeral_key(&self) -> &ServerEphemKey {
-        match &self.certificate_binding {
-            CertBinding::V1_2(CertBindingV1_2 {
-                server_ephemeral_key,
-                ..
-            }) => server_ephemeral_key,
-        }
+    /// Returns the certificate chain.
+    pub fn server_cert_chain(&self) -> Option<&[CertificateDer]> {
+        self.server_cert_chain.as_deref()
     }
 
-    /// Returns the certificate binding data.
+    /// Returns the certificate binding.
     pub fn certificate_binding(&self) -> &CertBinding {
         &self.certificate_binding
     }
@@ -290,6 +74,75 @@ impl TlsTranscript {
     /// Returns the received records.
     pub fn recv(&self) -> &[Record] {
         &self.recv
+    }
+
+    /// Returns the client finished record.
+    pub fn client_finished(&self) -> &Record {
+        self.sent()
+            .first()
+            .expect("client finished record should be present")
+    }
+
+    /// Returns the client finished verify data.
+    pub fn cf_vd(&self) -> Option<&[u8]> {
+        let cf = self.client_finished();
+
+        // Strips off the handshake message header.
+        cf.plaintext.as_ref().and_then(|plain| plain.get(4..))
+    }
+
+    /// Returns the server finished record.
+    pub fn server_finished(&self) -> &Record {
+        self.recv()
+            .first()
+            .expect("server finished record should be present")
+    }
+
+    /// Returns the server finished verify data.
+    pub fn sf_vd(&self) -> Option<&[u8]> {
+        let sf = self.server_finished();
+
+        // Strips off the handshake message header.
+        sf.plaintext.as_ref().and_then(|plain| plain.get(4..))
+    }
+
+    /// Returns the client finished hash.
+    pub fn cf_hash(&self) -> Option<[u8; 32]> {
+        self.cf_hash.as_ref().copied()
+    }
+
+    /// Returns the session hash.
+    ///
+    /// The session hash is the SHA-256 digest over the handshake messages
+    /// from ClientHello up to and including ClientKeyExchange (RFC 7627).
+    /// It is used to derive the extended master secret.
+    pub fn session_hash(&self) -> Option<[u8; 32]> {
+        self.session_hash.as_ref().copied()
+    }
+
+    /// Returns the server finished hash given the client finished verify
+    /// data.
+    pub fn sf_hash(&self, cf_vd: &[u8; 12]) -> Option<[u8; 32]> {
+        let sf_hash = self.sf_hash.as_ref()?;
+        let SfHashInput {
+            sent_hs_bytes,
+            recv_hs_bytes,
+            sent_ch_end,
+            recv_shd_end,
+        } = sf_hash;
+
+        let mut hasher = Sha256::new();
+        hasher.update(&sent_hs_bytes[..*sent_ch_end]);
+        hasher.update(&recv_hs_bytes[..*recv_shd_end]);
+        hasher.update(&sent_hs_bytes[*sent_ch_end..]);
+
+        // Append the reconstructed Client Finished handshake message.
+        hasher.update([0x14, 0x00, 0x00, 0x0c]);
+        hasher.update(cf_vd);
+        hasher.update(&recv_hs_bytes[*recv_shd_end..]);
+
+        let sf_hash = hasher.finalize().into();
+        Some(sf_hash)
     }
 
     /// Returns the application data transcript.
@@ -352,20 +205,76 @@ pub struct Record {
 
 opaque_debug::implement!(Record);
 
+/// TLS record content type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ContentType {
+    /// Change cipher spec protocol.
+    ChangeCipherSpec,
+    /// Alert protocol.
+    Alert,
+    /// Handshake protocol.
+    Handshake,
+    /// Application data protocol.
+    ApplicationData,
+    /// Heartbeat protocol.
+    Heartbeat,
+    /// Unknown protocol.
+    Unknown(u8),
+}
+
+impl From<ContentType> for tls_core::msgs::enums::ContentType {
+    fn from(content_type: ContentType) -> Self {
+        match content_type {
+            ContentType::ChangeCipherSpec => tls_core::msgs::enums::ContentType::ChangeCipherSpec,
+            ContentType::Alert => tls_core::msgs::enums::ContentType::Alert,
+            ContentType::Handshake => tls_core::msgs::enums::ContentType::Handshake,
+            ContentType::ApplicationData => tls_core::msgs::enums::ContentType::ApplicationData,
+            ContentType::Heartbeat => tls_core::msgs::enums::ContentType::Heartbeat,
+            ContentType::Unknown(id) => tls_core::msgs::enums::ContentType::Unknown(id),
+        }
+    }
+}
+
+impl From<tls_core::msgs::enums::ContentType> for ContentType {
+    fn from(content_type: tls_core::msgs::enums::ContentType) -> Self {
+        match content_type {
+            tls_core::msgs::enums::ContentType::ChangeCipherSpec => ContentType::ChangeCipherSpec,
+            tls_core::msgs::enums::ContentType::Alert => ContentType::Alert,
+            tls_core::msgs::enums::ContentType::Handshake => ContentType::Handshake,
+            tls_core::msgs::enums::ContentType::ApplicationData => ContentType::ApplicationData,
+            tls_core::msgs::enums::ContentType::Heartbeat => ContentType::Heartbeat,
+            tls_core::msgs::enums::ContentType::Unknown(id) => ContentType::Unknown(id),
+        }
+    }
+}
+
+/// Error type.
 #[derive(Debug, thiserror::Error)]
 #[error("TLS transcript error: {0}")]
 pub struct TlsTranscriptError(#[from] ErrorRepr);
 
 impl TlsTranscriptError {
+    fn parse(msg: impl Into<String>) -> Self {
+        Self(ErrorRepr::Parse(msg.into()))
+    }
+
+    fn missing(field: &'static str) -> Self {
+        Self(ErrorRepr::Missing(field))
+    }
+
     fn validation(msg: impl Into<String>) -> Self {
         Self(ErrorRepr::Validation(msg.into()))
     }
 }
 
 #[derive(Debug, thiserror::Error)]
-enum ErrorRepr {
-    #[error("validation error: {0}")]
-    Validation(String),
+pub(crate) enum ErrorRepr {
+    #[error("parse error: {0}")]
+    Parse(String),
+    #[error("missing field: {0}")]
+    Missing(&'static str),
     #[error("incomplete transcript ({direction}): seq {seq}")]
     Incomplete { direction: Direction, seq: u64 },
+    #[error("validation error: {0}")]
+    Validation(String),
 }

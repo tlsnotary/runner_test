@@ -1,6 +1,5 @@
 use hmac_sha256::PrfError;
 use key_exchange::KeyExchangeError;
-use tls_client::BackendError;
 
 /// MPC-TLS error.
 #[derive(Debug, thiserror::Error)]
@@ -61,7 +60,7 @@ impl MpcTlsError {
 #[derive(Debug, thiserror::Error)]
 #[error("mpc-tls error: {0}")]
 enum ErrorRepr {
-    #[error("peer misbehaved")]
+    #[error("peer misbehaved: {0}")]
     Peer(Box<dyn std::error::Error + Send + Sync>),
     #[error("I/O error: {0}")]
     Io(std::io::Error),
@@ -82,12 +81,6 @@ enum ErrorRepr {
 impl From<std::io::Error> for MpcTlsError {
     fn from(value: std::io::Error) -> Self {
         MpcTlsError(ErrorRepr::Io(value))
-    }
-}
-
-impl From<MpcTlsError> for BackendError {
-    fn from(value: MpcTlsError) -> Self {
-        BackendError::InternalError(value.to_string())
     }
 }
 

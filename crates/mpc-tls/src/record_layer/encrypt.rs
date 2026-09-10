@@ -1,17 +1,20 @@
 use futures::TryFutureExt as _;
 use mpz_core::bitvec::BitVec;
-use mpz_memory_core::{binary::Binary, DecodeFutureTyped};
-use mpz_vm_core::{prelude::*, Vm};
-use serde::{Deserialize, Serialize};
+use mpz_memory_core::{DecodeFutureTyped, binary::Binary};
+use mpz_vm_core::{Vm, prelude::*};
 use tls_core::msgs::enums::{ContentType, ProtocolVersion};
 
+use std::{future::Future, pin::Pin};
+
 use crate::{
+    MpcTlsError,
     record_layer::{
-        aead::{AeadError, ComputeTags, MpcAesGcm},
         TagData,
+        aead::{AeadError, ComputeTags, MpcAesGcm},
     },
-    BoxFut, MpcTlsError,
 };
+
+pub(crate) type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send + Sync + 'static>>;
 
 #[allow(clippy::type_complexity)]
 fn private(
@@ -144,14 +147,14 @@ impl EncryptOp {
         aad: Vec<u8>,
         mode: EncryptMode,
     ) -> Result<Self, MpcTlsError> {
-        if let Some(plaintext) = &plaintext {
-            if plaintext.len() != len {
-                return Err(MpcTlsError::record_layer(format!(
-                    "inconsistent plaintext length: {} != {}",
-                    plaintext.len(),
-                    len
-                )));
-            }
+        if let Some(plaintext) = &plaintext
+            && plaintext.len() != len
+        {
+            return Err(MpcTlsError::record_layer(format!(
+                "inconsistent plaintext length: {} != {}",
+                plaintext.len(),
+                len
+            )));
         }
 
         if mode == EncryptMode::Public && plaintext.is_none() {
@@ -173,7 +176,7 @@ impl EncryptOp {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum EncryptMode {
     /// The encrypted plaintext is private.
     Private,

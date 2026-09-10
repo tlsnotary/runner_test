@@ -11,10 +11,10 @@ members = [
     "crates/formats",
     "crates/server-fixture/certs",
     "crates/server-fixture/server",
-    "crates/tls/client",
-    "crates/tls/core",
+    "crates/tls-core",
     "crates/mpc-tls",
-    "crates/tls/server-fixture",
+    "crates/tls-server-fixture",
+    "crates/sdk-core",
     "crates/wasm",
     "crates/harness/core",
     "crates/harness/executor",
@@ -22,6 +22,12 @@ members = [
     "crates/harness/plot",
     "crates/tlsn",
 ]
+# `crates/examples-zk` is intentionally excluded from the workspace. It pulls
+# in `noir-rs`, which transitively depends on the `noir-lang/noir` monorepo via
+# git. Cargo would clone ~1 GB during dependency resolution for any build in
+# this workspace, even when the ZK example is not built. Users run that example
+# from its own directory.
+exclude = ["crates/examples-zk"]
 resolver = "2"
 
 [workspace.lints.rust]
@@ -41,7 +47,7 @@ panic = "abort"
 codegen-units = 1
 
 [workspace.dependencies]
-tls-server-fixture = { path = "crates/tls/server-fixture" }
+tls-server-fixture = { path = "crates/tls-server-fixture" }
 tlsn-attestation = { path = "crates/attestation" }
 tlsn-cipher = { path = "crates/components/cipher" }
 tlsn-core = { path = "crates/core" }
@@ -51,40 +57,38 @@ tlsn-formats = { path = "crates/formats" }
 tlsn-hmac-sha256 = { path = "crates/components/hmac-sha256" }
 tlsn-key-exchange = { path = "crates/components/key-exchange" }
 tlsn-mpc-tls = { path = "crates/mpc-tls" }
-tlsn-mux = { git = "https://github.com/tlsnotary/tlsn-utils", rev = "d9facb6" }
+tlsn-mux = { git = "https://github.com/tlsnotary/tlsn-utils", rev = "64722f7" }
 tlsn-server-fixture = { path = "crates/server-fixture/server" }
 tlsn-server-fixture-certs = { path = "crates/server-fixture/certs" }
-tlsn-tls-client = { path = "crates/tls/client" }
-tlsn-tls-client-async = { path = "crates/tls/client-async" }
-tlsn-tls-core = { path = "crates/tls/core" }
-tlsn-utils = { git = "https://github.com/tlsnotary/tlsn-utils", rev = "6168663" }
+tlsn-tls-core = { path = "crates/tls-core" }
 tlsn-harness-core = { path = "crates/harness/core" }
 tlsn-harness-executor = { path = "crates/harness/executor" }
 tlsn-harness-runner = { path = "crates/harness/runner" }
+tlsn-sdk-core = { path = "crates/sdk-core" }
 tlsn-wasm = { path = "crates/wasm" }
 tlsn = { path = "crates/tlsn" }
 
-mpz-circuits = { git = "https://github.com/privacy-ethereum/mpz", tag = "v0.1.0-alpha.5" }
-mpz-circuits-data = { git = "https://github.com/privacy-ethereum/mpz", tag = "v0.1.0-alpha.5" }
-mpz-memory-core = { git = "https://github.com/privacy-ethereum/mpz", tag = "v0.1.0-alpha.5" }
-mpz-common = { git = "https://github.com/privacy-ethereum/mpz", tag = "v0.1.0-alpha.5" }
-mpz-core = { git = "https://github.com/privacy-ethereum/mpz", tag = "v0.1.0-alpha.5" }
-mpz-vm-core = { git = "https://github.com/privacy-ethereum/mpz", tag = "v0.1.0-alpha.5" }
-mpz-garble = { git = "https://github.com/privacy-ethereum/mpz", tag = "v0.1.0-alpha.5" }
-mpz-garble-core = { git = "https://github.com/privacy-ethereum/mpz", tag = "v0.1.0-alpha.5" }
-mpz-ole = { git = "https://github.com/privacy-ethereum/mpz", tag = "v0.1.0-alpha.5" }
-mpz-ot = { git = "https://github.com/privacy-ethereum/mpz", tag = "v0.1.0-alpha.5" }
-mpz-share-conversion = { git = "https://github.com/privacy-ethereum/mpz", tag = "v0.1.0-alpha.5" }
-mpz-fields = { git = "https://github.com/privacy-ethereum/mpz", tag = "v0.1.0-alpha.5" }
-mpz-zk = { git = "https://github.com/privacy-ethereum/mpz", tag = "v0.1.0-alpha.5" }
-mpz-hash = { git = "https://github.com/privacy-ethereum/mpz", tag = "v0.1.0-alpha.5" }
-mpz-ideal-vm = { git = "https://github.com/privacy-ethereum/mpz", tag = "v0.1.0-alpha.5" }
+mpz-circuits = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6" }
+mpz-circuits-data = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6" }
+mpz-memory-core = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6" }
+mpz-common = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6" }
+mpz-core = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6" }
+mpz-vm-core = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6" }
+mpz-garble = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6" }
+mpz-garble-core = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6" }
+mpz-ole = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6" }
+mpz-ot = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6" }
+mpz-share-conversion = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6" }
+mpz-fields = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6" }
+mpz-zk = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6" }
+mpz-hash = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6", default-features = false }
+mpz-ideal-vm = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6" }
 
-futures-plex = { git = "https://github.com/tlsnotary/tlsn-utils", rev = "adfc5ba" }
+futures-plex = { git = "https://github.com/tlsnotary/tlsn-utils", rev = "64722f7" }
 rangeset = { version = "0.4" }
 serio = { version = "0.2" }
-spansy = { git = "https://github.com/tlsnotary/tlsn-utils", rev = "adfc5ba" }
-websocket-relay = { git = "https://github.com/tlsnotary/tlsn-utils", rev = "9d49488" }
+spansy = { git = "https://github.com/tlsnotary/tlsn-utils", rev = "64722f7" }
+websocket-relay = { git = "https://github.com/tlsnotary/tlsn-utils", rev = "64722f7" }
 
 aead = { version = "0.4" }
 aes = { version = "0.8" }
@@ -99,7 +103,7 @@ blake3 = { version = "1.5" }
 bon = { version = "3.6" }
 bytes = { version = "1.4" }
 cfg-if = { version = "1" }
-chromiumoxide = { version = "0.7" }
+chromiumoxide = { version = "0.9.1" }
 chrono = { version = "0.4" }
 cipher = { version = "0.4" }
 clap = { version = "4.5" }
@@ -139,11 +143,13 @@ regex = { version = "1.10" }
 ring = { version = "0.17" }
 rs_merkle = { git = "https://github.com/tlsnotary/rs-merkle.git", rev = "85f3e82" }
 rstest = { version = "0.17" }
-rustls = { version = "0.21" }
+rustls = { version = "0.23", default-features = false }
 rustls-pemfile = { version = "1.0" }
 rustls-webpki = { version = "0.103" }
 rustls-pki-types = { version = "1.12" }
 sct = { version = "0.7" }
+spki = { version = "0.8", features = ["std"] }
+const-oid = { version = "0.10", features = ["db"] }
 semver = { version = "1.0" }
 serde = { version = "1.0" }
 serde_json = { version = "1.0" }
@@ -161,7 +167,7 @@ tracing = { version = "0.1" }
 tracing-subscriber = { version = "0.3" }
 wasm-bindgen = { version = "0.2" }
 wasm-bindgen-futures = { version = "0.4" }
-web-spawn = { version = "0.2" }
+web-spawn = { version = "0.3" }
 web-time = { version = "0.2" }
 webpki-roots = { version = "1.0" }
 webpki-root-certs = { version = "1.0" }

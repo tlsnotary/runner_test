@@ -2,37 +2,34 @@
 // an HTTP request sent to a server fixture. The attestation and secrets are
 // saved to disk.
 
-use std::env;
+use std::{env, future::IntoFuture};
 
 use anyhow::Result;
 use clap::Parser;
 use futures::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use http_body_util::Empty;
-use hyper::{body::Bytes, Request, StatusCode};
+use hyper::{Request, StatusCode, body::Bytes};
 use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::compat::{FuturesAsyncReadCompatExt, TokioAsyncReadCompatExt};
 use tracing::info;
 
 use tlsn::{
+    Session,
     attestation::{
+        Attestation, AttestationConfig, CryptoProvider,
         request::{Request as AttestationRequest, RequestConfig},
         signing::Secp256k1Signer,
-        Attestation, AttestationConfig, CryptoProvider,
     },
     config::{
-        prove::ProveConfig,
-        prover::ProverConfig,
-        tls::TlsClientConfig,
-        tls_commit::{mpc::MpcTlsConfig, TlsCommitConfig},
-        verifier::VerifierConfig,
+        prove::ProveConfig, prover::ProverConfig, tls::TlsClientConfig,
+        tls_commit::mpc::MpcTlsConfig, verifier::VerifierConfig,
     },
-    connection::{ConnectionInfo, HandshakeData, ServerName, TranscriptLength},
+    connection::{CertBinding, ConnectionInfo, HandshakeData, ServerName, TranscriptLength},
     prover::ProverOutput,
     transcript::{ContentType, TranscriptCommitConfig},
-    verifier::VerifierOutput,
+    verifier::{VerifierCommitStart, VerifierOutput},
     webpki::{CertificateDer, PrivateKeyDer, RootCertStore},
-    Session,
 };
 use tlsn_examples::ExampleType;
 use tlsn_formats::http::{DefaultHttpCommitter, HttpCommit, HttpTranscript};
@@ -92,27 +89,25 @@ async fn prover<S: AsyncWrite + AsyncRead + Send + Sync + Unpin + 'static>(
     let prover = handle
         .new_prover(ProverConfig::builder().build()?)?
         .commit(
-            TlsCommitConfig::builder()
-                // Select the TLS commitment protocol.
-                .protocol(
-                    MpcTlsConfig::builder()
-                        // We must configure the amount of data we expect to exchange beforehand,
-                        // which will be preprocessed prior to the
-                        // connection. Reducing these limits will improve
-                        // performance.
-                        .max_sent_data(tlsn_examples::MAX_SENT_DATA)
-                        .max_recv_data(tlsn_examples::MAX_RECV_DATA)
-                        .build()?,
-                )
+            // We must configure the amount of data we expect to exchange beforehand,
+            // which will be preprocessed prior to the
+            // connection. Reducing these limits will improve
+            // performance.
+            MpcTlsConfig::builder()
+                .max_sent_data(tlsn_examples::MAX_SENT_DATA)
+                .max_recv_data(tlsn_examples::MAX_RECV_DATA)
                 .build()?,
         )
         .await?;
 
     // Open a TCP connection to the server.
     let client_socket = tokio::net::TcpStream::connect((server_host, server_port)).await?;
+    // Disable Nagle's algorithm to reduce protocol latency. See the `tlsn`
+    // crate's performance notes for details.
+    client_socket.set_nodelay(true)?;
 
     // Bind the prover to the server connection.
-    let (tls_connection, prover_fut) = prover.connect(
+    let (tls_connection, prover) = prover.connect(
         TlsClientConfig::builder()
             .server_name(ServerName::Dns(SERVER_DOMAIN.try_into()?))
             // Create a root certificate store with the server-fixture's self-signed
@@ -132,7 +127,7 @@ async fn prover<S: AsyncWrite + AsyncRead + Send + Sync + Unpin + 'static>(
     let tls_connection = TokioIo::new(tls_connection.compat());
 
     // Spawn the prover task to be run concurrently in the background.
-    let prover_task = tokio::spawn(prover_fut);
+    let prover_task = tokio::spawn(prover.into_future());
 
     // Attach the hyper HTTP client to the connection.
     let (mut request_sender, connection) =
@@ -306,14 +301,13 @@ async fn notary<S: AsyncWrite + AsyncRead + Send + Sync + Unpin + 'static>(
         .build()
         .unwrap();
 
-    let verifier = handle
-        .new_verifier(verifier_config)?
-        .commit()
-        .await?
-        .accept()
-        .await?
-        .run()
-        .await?;
+    let verifier = match handle.new_verifier(verifier_config)?.commit().await? {
+        VerifierCommitStart::Mpc(verifier) => verifier.accept().await?.run().await?,
+        VerifierCommitStart::Proxy(verifier) => {
+            verifier.reject(Some("expecting to use MPC-TLS")).await?;
+            return Err(anyhow::anyhow!("protocol configuration rejected"));
+        }
+    };
 
     let (
         VerifierOutput {
@@ -371,17 +365,20 @@ async fn notary<S: AsyncWrite + AsyncRead + Send + Sync + Unpin + 'static>(
     att_config_builder.supported_signature_algs(Vec::from_iter(provider.signer.supported_algs()));
     let att_config = att_config_builder.build()?;
 
+    let CertBinding::V1_2(binding) = tls_transcript.certificate_binding() else {
+        panic!("unsupported cert binding version");
+    };
     let mut builder = Attestation::builder(&att_config).accept_request(request)?;
     builder
         .connection_info(ConnectionInfo {
             time: tls_transcript.time(),
-            version: (*tls_transcript.version()),
+            version: tls_transcript.version(),
             transcript_length: TranscriptLength {
                 sent: sent_len as u32,
                 received: recv_len as u32,
             },
         })
-        .server_ephemeral_key(tls_transcript.server_ephemeral_key().clone())
+        .server_ephemeral_key(binding.server_ephemeral_key.clone())
         .transcript_commitments(transcript_commitments);
 
     let attestation = builder.build(&provider)?;

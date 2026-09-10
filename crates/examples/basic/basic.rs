@@ -1,29 +1,27 @@
 use std::{
     env,
+    future::IntoFuture,
     net::{IpAddr, SocketAddr},
 };
 
 use anyhow::Result;
 use http_body_util::Empty;
-use hyper::{body::Bytes, Request, StatusCode, Uri};
+use hyper::{Request, StatusCode, Uri, body::Bytes};
 use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::compat::{FuturesAsyncReadCompatExt, TokioAsyncReadCompatExt};
 use tracing::instrument;
 
 use tlsn::{
+    Session,
     config::{
-        prove::ProveConfig,
-        prover::ProverConfig,
-        tls::TlsClientConfig,
-        tls_commit::{mpc::MpcTlsConfig, TlsCommitConfig, TlsCommitProtocolConfig},
-        verifier::VerifierConfig,
+        prove::ProveConfig, prover::ProverConfig, tls::TlsClientConfig,
+        tls_commit::mpc::MpcTlsConfig, verifier::VerifierConfig,
     },
     connection::ServerName,
     transcript::PartialTranscript,
-    verifier::VerifierOutput,
+    verifier::{VerifierCommitStart, VerifierOutput},
     webpki::{CertificateDer, RootCertStore},
-    Session,
 };
 use tlsn_server_fixture::DEFAULT_FIXTURE_PORT;
 use tlsn_server_fixture_certs::{CA_CERT_DER, SERVER_DOMAIN};
@@ -56,7 +54,7 @@ async fn main() {
     let verifier = verifier(verifier_socket);
     let (_, transcript) = tokio::try_join!(prover, verifier).unwrap();
 
-    println!("Successfully verified {}", &uri);
+    println!("Successfully verified {}", uri);
     println!(
         "Verified sent data:\n{}",
         bytes_to_redacted_string(transcript.sent_unsafe())
@@ -88,27 +86,25 @@ async fn prover<T: AsyncWrite + AsyncRead + Send + Unpin + 'static>(
     let prover = handle
         .new_prover(ProverConfig::builder().build()?)?
         .commit(
-            TlsCommitConfig::builder()
-                // Select the TLS commitment protocol.
-                .protocol(
-                    MpcTlsConfig::builder()
-                        // We must configure the amount of data we expect to exchange beforehand,
-                        // which will be preprocessed prior to the
-                        // connection. Reducing these limits will improve
-                        // performance.
-                        .max_sent_data(tlsn_examples::MAX_SENT_DATA)
-                        .max_recv_data(tlsn_examples::MAX_RECV_DATA)
-                        .build()?,
-                )
+            // We must configure the amount of data we expect to exchange beforehand,
+            // which will be preprocessed prior to the
+            // connection. Reducing these limits will improve
+            // performance.
+            MpcTlsConfig::builder()
+                .max_sent_data(tlsn_examples::MAX_SENT_DATA)
+                .max_recv_data(tlsn_examples::MAX_RECV_DATA)
                 .build()?,
         )
         .await?;
 
     // Open a TCP connection to the server.
     let client_socket = tokio::net::TcpStream::connect(server_addr).await?;
+    // Disable Nagle's algorithm to reduce protocol latency. See the `tlsn`
+    // crate's performance notes for details.
+    client_socket.set_nodelay(true)?;
 
     // Bind the prover to the server connection.
-    let (tls_connection, prover_fut) = prover.connect(
+    let (tls_connection, prover) = prover.connect(
         TlsClientConfig::builder()
             .server_name(ServerName::Dns(SERVER_DOMAIN.try_into()?))
             // Create a root certificate store with the server-fixture's self-signed
@@ -123,7 +119,7 @@ async fn prover<T: AsyncWrite + AsyncRead + Send + Unpin + 'static>(
     let tls_connection = TokioIo::new(tls_connection.compat());
 
     // Spawn the Prover to run in the background.
-    let prover_task = tokio::spawn(prover_fut);
+    let prover_task = tokio::spawn(prover.into_future());
 
     let (mut request_sender, connection) =
         hyper::client::conn::http1::handshake(tls_connection).await?;
@@ -209,30 +205,31 @@ async fn verifier<T: AsyncWrite + AsyncRead + Send + Sync + Unpin + 'static>(
     let verifier = handle.new_verifier(verifier_config)?;
 
     // Validate the proposed configuration and then run the TLS commitment protocol.
-    let verifier = verifier.commit().await?;
-
     // This is the opportunity to ensure the prover does not attempt to overload the
     // verifier.
-    let reject = if let TlsCommitProtocolConfig::Mpc(mpc_tls_config) = verifier.request().protocol()
-    {
-        if mpc_tls_config.max_sent_data() > MAX_SENT_DATA {
-            Some("max_sent_data is too large")
-        } else if mpc_tls_config.max_recv_data() > MAX_RECV_DATA {
-            Some("max_recv_data is too large")
-        } else {
-            None
+    let verifier = match verifier.commit().await? {
+        VerifierCommitStart::Mpc(verifier) => {
+            let cfg = verifier.config();
+            let reject = if cfg.max_sent_data() > MAX_SENT_DATA {
+                Some("max_sent_data is too large")
+            } else if cfg.max_recv_data() > MAX_RECV_DATA {
+                Some("max_recv_data is too large")
+            } else {
+                None
+            };
+
+            if let Some(msg) = reject {
+                verifier.reject(Some(msg)).await?;
+                return Err(anyhow::anyhow!("protocol configuration rejected"));
+            }
+
+            verifier.accept().await?.run().await?
         }
-    } else {
-        Some("expecting to use MPC-TLS")
+        VerifierCommitStart::Proxy(verifier) => {
+            verifier.reject(Some("expecting to use MPC-TLS")).await?;
+            return Err(anyhow::anyhow!("protocol configuration rejected"));
+        }
     };
-
-    if reject.is_some() {
-        verifier.reject(reject).await?;
-        return Err(anyhow::anyhow!("protocol configuration rejected"));
-    }
-
-    // Runs the TLS commitment protocol to completion.
-    let verifier = verifier.accept().await?.run().await?;
 
     // Validate the proving request and then verify.
     let verifier = verifier.verify().await?;

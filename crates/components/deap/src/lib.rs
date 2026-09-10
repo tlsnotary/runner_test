@@ -12,8 +12,8 @@ use async_trait::async_trait;
 use mpz_common::Context;
 use mpz_core::bitvec::BitVec;
 use mpz_vm_core::{
-    memory::{binary::Binary, DecodeFuture, Memory, Repr, Slice, View},
     Call, Callable, Execute, Vm, VmError,
+    memory::{DecodeFuture, Memory, Repr, Slice, View, binary::Binary},
 };
 use rangeset::{ops::Set, set::RangeSet};
 use tokio::sync::{Mutex, MutexGuard, OwnedMutexGuard};
@@ -335,8 +335,8 @@ where
         let mut zk = self.zk.clone().try_lock_owned().unwrap();
         let mut mpc = self.mpc.clone().try_lock_owned().unwrap();
         ctx.try_join(
-            async move |ctx| zk.flush(ctx).await,
-            async move |ctx| mpc.flush(ctx).await,
+            move |ctx| Box::pin(async move { zk.flush(ctx).await }),
+            move |ctx| Box::pin(async move { mpc.flush(ctx).await }),
         )
         .await
         .map_err(VmError::execute)??;
@@ -353,8 +353,8 @@ where
         let mut zk = self.zk.clone().try_lock_owned().unwrap();
         let mut mpc = self.mpc.clone().try_lock_owned().unwrap();
         ctx.try_join(
-            async move |ctx| zk.preprocess(ctx).await,
-            async move |ctx| mpc.preprocess(ctx).await,
+            move |ctx| Box::pin(async move { zk.preprocess(ctx).await }),
+            move |ctx| Box::pin(async move { mpc.preprocess(ctx).await }),
         )
         .await
         .map_err(VmError::execute)??;
@@ -388,7 +388,7 @@ mod tests {
     use mpz_common::context::test_st_context;
     use mpz_ideal_vm::IdealVm;
     use mpz_vm_core::{
-        memory::{binary::U8, Array},
+        memory::{Array, binary::U8},
         prelude::*,
     };
 
