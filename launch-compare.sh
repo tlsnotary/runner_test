@@ -9,12 +9,17 @@ fi
 # Usage:
 #   ./launch-compare.sh [--commit1 REF] [--commit2 REF] [--mode quick|precise]
 #                       [--yes] [--no-wait] [--dry-run] [--list]
+#                       [--attach [RUN_ID]] [--print-only]
 #
 # Interactive by default. Defaults: commit1=main, commit2=newest tlsn branch,
 # mode=quick. Newest = most recently committed branch in tlsnotary/tlsn
 # (excluding main and gh-pages).
 #
-# After dispatch it waits for ci-scratch/<run_id> and prints the SSH command.
+# --attach reuses an already-launched run (newest active by default) instead
+# of dispatching a new one, then waits for SSH access like normal.
+#
+# After dispatch/attach it waits for ci-scratch/<run_id>, prints the SSH
+# command, and SSHes in when interactive (unless --print-only).
 
 set -euo pipefail
 
@@ -30,6 +35,10 @@ MODE=""
 ASSUME_YES=0
 NO_WAIT=0
 DRY_RUN=0
+ATTACH=0
+ATTACH_ID=""
+PRINT_ONLY=0
+KEYFILE=""
 
 usage() {
   echo "Usage: ./launch-compare.sh [options]"
@@ -38,7 +47,10 @@ usage() {
   echo "  --commit1 REF       Baseline tlsn ref (default: main)"
   echo "  --commit2 REF       Comparison tlsn ref (default: newest tlsn branch)"
   echo "  --mode MODE         quick|precise (default: quick)"
-  echo "  --yes, -y           Skip confirmation prompt"
+  echo "  --attach [RUN_ID]   Reuse already-launched run (default: newest active)"
+  echo "                      instead of dispatching a new one"
+  echo "  --print-only        Print SSH command, don't ssh in"
+  echo "  --yes, -y           Skip confirmation prompts (ssh in directly if tty)"
   echo "  --no-wait           Dispatch and exit (don't wait for SSH info)"
   echo "  --dry-run           Show what would run, dispatch nothing"
   echo "  --list              List tlsn branches + newest, then exit"
@@ -50,6 +62,10 @@ while [[ $# -gt 0 ]]; do
     --commit1) COMMIT1="${2:-}"; shift 2 ;;
     --commit2) COMMIT2="${2:-}"; shift 2 ;;
     --mode) MODE="${2:-}"; shift 2 ;;
+    --attach)
+      ATTACH=1
+      if [[ "${2:-}" =~ ^[0-9]+$ ]]; then ATTACH_ID="$2"; shift 2; else shift; fi ;;
+    --print-only) PRINT_ONLY=1; shift ;;
     --yes|-y) ASSUME_YES=1; shift ;;
     --no-wait) NO_WAIT=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
@@ -58,6 +74,127 @@ while [[ $# -gt 0 ]]; do
     *) echo "Unknown arg: $1" >&2; usage >&2; exit 1 ;;
   esac
 done
+
+# --- shared: wait for scratch branch + ssh -----------------------------------
+wait_for_scratch() {
+  local rid="$1" start status
+  echo ""
+  echo "Waiting for ci-scratch/$rid (timeout ${WAIT_TIMEOUT}s)..."
+  start=$(date +%s)
+  while true; do
+    if git ls-remote --heads origin "ci-scratch/$rid" 2>/dev/null | grep -q .; then
+      break
+    fi
+    if (( $(date +%s) - start > WAIT_TIMEOUT )); then
+      echo "Timed out waiting for scratch branch. Runner may still be queued." >&2
+      echo "Check: $RUN_URL" >&2
+      exit 1
+    fi
+    status=$(gh run view "$rid" --json status -q .status 2>/dev/null || echo "?")
+    echo "  ... status=$status, waiting 15s"
+    sleep 15
+  done
+}
+
+finish_with_run() {
+  RUN_ID="$1"
+  RUN_URL=$(gh run view "$RUN_ID" --json url -q .url)
+  echo ""
+  echo "Run: $RUN_URL (id $RUN_ID)"
+
+  if [[ "$NO_WAIT" -eq 1 ]]; then
+    echo "Skipping SSH wait (--no-wait)."
+    exit 0
+  fi
+
+  wait_for_scratch "$RUN_ID"
+
+  git fetch origin "ci-scratch/$RUN_ID" -q 2>/dev/null || true
+  IP=$(git show FETCH_HEAD:tailscale-ip.txt 2>/dev/null || echo "?")
+  RUSER=$(git show FETCH_HEAD:ssh-user.txt 2>/dev/null || git log --format=%s -n1 FETCH_HEAD | sed -n 's/.*user=\([^ ]*\).*/\1/p')
+  KEYFILE=$(mktemp /tmp/ssh-runner-key-XXXXXX)
+  git show FETCH_HEAD:ssh-runner-key > "$KEYFILE" 2>/dev/null || KEYFILE=""
+  [[ -n "$KEYFILE" ]] && chmod 600 "$KEYFILE"
+  echo ""
+  echo "✅ Runner ready"
+  echo "🔗 Tailscale IP: $IP"
+  if [[ -n "$KEYFILE" ]]; then
+    echo "📋 SSH: ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i $KEYFILE $RUSER@$IP"
+  else
+    echo "📋 SSH: ssh -o StrictHostKeyChecking=no $RUSER@$IP  (no key in scratch branch)"
+  fi
+  echo "🌐 Run:  $RUN_URL"
+
+  if [[ "$PRINT_ONLY" -eq 1 || -z "$KEYFILE" || ! -t 0 ]]; then
+    return 0
+  fi
+  local ans="Y"
+  if [[ "$ASSUME_YES" -eq 0 ]]; then
+    read -rp "SSH in now? [Y/n]: " ans
+    ans="${ans:-Y}"
+  fi
+  if [[ "$ans" =~ ^[Yy]$ ]]; then
+    # shellcheck disable=SC2029
+    ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i "$KEYFILE" "$RUSER@$IP"
+  fi
+}
+
+pick_newest_active_run() {
+  gh run list --workflow "$WORKFLOW" --limit 20 \
+    --json databaseId,status,createdAt \
+    -q '[.[] | select(.status=="in_progress" or .status=="queued")] | sort_by(.createdAt) | reverse | .[0].databaseId // ""'
+}
+
+# --- attach mode: reuse an already-launched run, dispatch nothing ------------
+if [[ "$ATTACH" -eq 1 ]]; then
+  if [[ -n "$COMMIT1$COMMIT2$MODE" ]]; then
+    echo "Note: --attach ignores --commit1/--commit2/--mode." >&2
+  fi
+  if [[ -z "$ATTACH_ID" ]]; then
+    echo "Looking for active \"$WORKFLOW\" runs..." >&2
+    ATTACH_ID=$(pick_newest_active_run)
+    if [[ -z "$ATTACH_ID" ]]; then
+      echo "No in_progress/queued runs found. Drop --attach to launch a new one." >&2
+      exit 1
+    fi
+  fi
+  RSTAT=$(gh run view "$ATTACH_ID" --json status,conclusion,url,createdAt \
+    -q '"\(.status)/\(.conclusion // "-") \(.url) \(.createdAt)"' 2>/dev/null || echo "")
+  if [[ -z "$RSTAT" ]]; then
+    echo "Run $ATTACH_ID not found." >&2
+    exit 1
+  fi
+  echo "Attaching to run $ATTACH_ID ($RSTAT)"
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "[dry-run] attach to $ATTACH_ID, no dispatch"
+    exit 0
+  fi
+  if [[ "$ASSUME_YES" -eq 0 && -t 0 ]]; then
+    read -rp "Attach? [Y/n]: " ans
+    if [[ "${ans:-Y}" =~ ^[Nn]$ ]]; then echo "Aborted."; exit 0; fi
+  fi
+  finish_with_run "$ATTACH_ID"
+  exit 0
+fi
+
+# --- interactive: offer to attach when active runs already exist -------------
+if [[ -t 0 && "$ASSUME_YES" -eq 0 && -z "$COMMIT1$COMMIT2" && "${LIST_ONLY:-0}" -ne 1 && "$DRY_RUN" -eq 0 ]]; then
+  EXISTING=$(gh run list --workflow "$WORKFLOW" --limit 10 \
+    --json databaseId,status,createdAt \
+    -q '[.[] | select(.status=="in_progress" or .status=="queued")] | sort_by(.createdAt) | reverse | .[] | "\(.databaseId) \(.status) \(.createdAt)"')
+  if [[ -n "$EXISTING" ]]; then
+    echo ""
+    echo "Active \"$WORKFLOW\" runs detected:"
+    echo "$EXISTING" | while read -r id st when; do echo "  $id  $st  $when"; done
+    echo ""
+    read -rp "Attach to newest active run instead of launching? [A]ttach / [L]aunch new (default: Launch): " ans
+    if [[ "$ans" =~ ^[Aa]$ ]]; then
+      ATTACH_ID=$(echo "$EXISTING" | head -n1 | awk '{print $1}')
+      finish_with_run "$ATTACH_ID"
+      exit 0
+    fi
+  fi
+fi
 
 echo "Fetching tlsn branches from $TLSN_REPO..." >&2
 BRANCHES_JSON=$(gh api "repos/$TLSN_REPO/branches" --paginate)
@@ -70,7 +207,7 @@ fi
 echo "Resolving commit dates (most recent first)..." >&2
 TMPDATES=$(mktemp)
 TMPSORTED=$(mktemp)
-trap 'rm -f "$TMPDATES" "$TMPSORTED"' EXIT
+trap 'rm -f "${TMPDATES:-}" "${TMPSORTED:-}" "${KEYFILE:-}"' EXIT
 # name|sha per branch -> date|name, empty dates sort last via 0000 fallback
 echo "$BRANCHES_JSON" | jq -r '.[] | "\(.name)|\(.commit.sha)"' \
   | xargs -P10 -n1 bash -c '
@@ -221,37 +358,4 @@ if [[ -z "$RUN_ID" || "$RUN_ID" == "null" ]]; then
   exit 1
 fi
 
-RUN_URL=$(gh run view "$RUN_ID" --json url -q .url)
-echo ""
-echo "Run: $RUN_URL (id $RUN_ID)"
-
-if [[ "$NO_WAIT" -eq 1 ]]; then
-  echo "Skipping SSH wait (--no-wait)."
-  exit 0
-fi
-
-echo ""
-echo "Waiting for ci-scratch/$RUN_ID (timeout ${WAIT_TIMEOUT}s)..."
-START=$(date +%s)
-while true; do
-  if git ls-remote --heads origin "ci-scratch/$RUN_ID" 2>/dev/null | grep -q .; then
-    break
-  fi
-  if (( $(date +%s) - START > WAIT_TIMEOUT )); then
-    echo "Timed out waiting for scratch branch. Runner may still be queued." >&2
-    echo "Check: $RUN_URL" >&2
-    exit 1
-  fi
-  STATUS=$(gh run view "$RUN_ID" --json status -q .status 2>/dev/null || echo "?")
-  echo "  ... status=$STATUS, waiting 15s"
-  sleep 15
-done
-
-git fetch origin "ci-scratch/$RUN_ID" -q 2>/dev/null || true
-IP=$(git show FETCH_HEAD:tailscale-ip.txt 2>/dev/null || echo "?")
-USER=$(git show FETCH_HEAD:ssh-user.txt 2>/dev/null || git log --format=%s -n1 FETCH_HEAD | sed -n 's/.*user=\([^ ]*\).*/\1/p')
-echo ""
-echo "✅ Runner ready"
-echo "🔗 Tailscale IP: $IP"
-echo "📋 SSH: ssh -o StrictHostKeyChecking=no $USER@$IP"
-echo "🌐 Run:  $RUN_URL"
+finish_with_run "$RUN_ID"
