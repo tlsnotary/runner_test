@@ -30,6 +30,11 @@ members = [
 exclude = ["crates/examples-zk"]
 resolver = "2"
 
+# Needed by vendored mpz crates (branch mpz-pr449): they inherit
+# `rust-version` from the workspace package table.
+[workspace.package]
+rust-version = "1.95"
+
 [workspace.lints.rust]
 # unsafe_code = "forbid"
 
@@ -83,6 +88,39 @@ mpz-fields = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-al
 mpz-zk = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6" }
 mpz-hash = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6", default-features = false }
 mpz-ideal-vm = { git = "https://github.com/privacy-ethereum/mpz", rev = "v0.1.0-alpha.6" }
+# Extra keys inherited by vendored mpz crates (specs copied from the mpz
+# workspace root). Only used via the [patch] section below on branch mpz-pr449.
+crypto-bigint = { version = "0.7", default-features = false, features = ["rand_core", "hybrid-array"] }
+ghash_rc = { package = "ghash", version = "0.6" }
+hybrid-array = "0.4"
+pretty_assertions = "1"
+rust-version = "1.95"
+typenum = "1"
+mpz-zk-core = { path = "vendor/mpz/zk-core" }
+mpz-share-conversion-core = { path = "vendor/mpz/share-conversion-core" }
+curve25519-dalek = "5.0.0-pre.6"
+sha3 = "0.12"
+hashbrown = "0.17"
+bitvec = "1.0"
+crossbeam-utils = "0.8"
+crossbeam-deque = "0.8"
+crossbeam-channel = "0.5"
+async-task = "4"
+zerocopy = "0.8"
+keccak = "0.2"
+serde_arrays = "0.2"
+# Vendored mpz crates that other vendored crates inherit by workspace key:
+mpz-circuits-core = { path = "vendor/mpz/circuits-core" }
+mpz-cointoss = { path = "vendor/mpz/cointoss" }
+mpz-cointoss-core = { path = "vendor/mpz/cointoss-core" }
+mpz-ole-core = { path = "vendor/mpz/ole-core" }
+mpz-ot-core = { path = "vendor/mpz/ot-core" }
+clmul = { path = "vendor/mpz/clmul" }
+matrix-transpose = { path = "vendor/mpz/matrix-transpose" }
+cpufeatures = "0.3"
+bytemuck = { version = "1", features = ['derive'] }
+
+
 
 futures-plex = { git = "https://github.com/tlsnotary/tlsn-utils", rev = "64722f7" }
 rangeset = { version = "0.4" }
@@ -173,3 +211,34 @@ webpki-roots = { version = "1.0" }
 webpki-root-certs = { version = "1.0" }
 ws_stream_wasm = { version = "0.7.5" }
 zeroize = { version = "1.8" }
+
+# Branch mpz-pr449: replace upstream mpz with the vendored pr449 tree
+# (mpz @ d3aa02ef, tmp/pr-449-map-channel-bound). The commit is not pushed
+# to any reachable remote, so the 22 crates in tlsn's mpz dependency closure
+# are vendored under vendor/mpz and patched in here. Drop this section to
+# return to upstream mpz.
+[patch."https://github.com/privacy-ethereum/mpz"]
+mpz-circuits = { path = "vendor/mpz/circuits" }
+mpz-circuits-core = { path = "vendor/mpz/circuits-core" }
+mpz-circuits-data = { path = "vendor/mpz/circuits-data" }
+mpz-cointoss = { path = "vendor/mpz/cointoss" }
+mpz-cointoss-core = { path = "vendor/mpz/cointoss-core" }
+clmul = { path = "vendor/mpz/clmul" }
+matrix-transpose = { path = "vendor/mpz/matrix-transpose" }
+mpz-common = { path = "vendor/mpz/common" }
+mpz-core = { path = "vendor/mpz/core" }
+mpz-fields = { path = "vendor/mpz/fields" }
+mpz-garble = { path = "vendor/mpz/garble" }
+mpz-garble-core = { path = "vendor/mpz/garble-core" }
+mpz-hash = { path = "vendor/mpz/hash" }
+mpz-ideal-vm = { path = "vendor/mpz/ideal-vm" }
+mpz-memory-core = { path = "vendor/mpz/memory-core" }
+mpz-ole = { path = "vendor/mpz/ole" }
+mpz-ole-core = { path = "vendor/mpz/ole-core" }
+mpz-ot = { path = "vendor/mpz/ot" }
+mpz-ot-core = { path = "vendor/mpz/ot-core" }
+mpz-share-conversion = { path = "vendor/mpz/share-conversion" }
+mpz-share-conversion-core = { path = "vendor/mpz/share-conversion-core" }
+mpz-vm-core = { path = "vendor/mpz/vm-core" }
+mpz-zk = { path = "vendor/mpz/zk" }
+mpz-zk-core = { path = "vendor/mpz/zk-core" }
