@@ -1,0 +1,230 @@
+name: Regression Detection Debug (SSH)
+
+# Hang-hunt variant of "Regression Detection (SSH)".
+#
+# Differences:
+#   - builds the harness with `./build.sh debug` (DEBUG_HARNESS=1), so the
+#     prover/executor emit tracing logs (needs RUST_LOG, default: debug)
+#   - each bench run tees runner output to
+#     /tmp/prover-debug-logs/<label>-<target>-<config>.log for live SSH
+#     inspection when the prover bench hangs (precise + browser is the known
+#     hanging configuration)
+#   - holds 30 min after the benches for post-mortem SSH before cleanup
+#   - uploads results + debug logs, but never fails on perf regressions
+#
+# Usage: dispatch with commit1 (baseline) vs commit2 (comparison), then SSH
+# in via the ci-scratch/<run_id> branch (see launch-compare.sh --attach,
+# or fetch tailscale-ip.txt / ssh-user.txt / ssh-runner-key manually).
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit1:
+        description: 'First commit/branch/tag (baseline, in this repo)'
+        required: true
+        default: 'main'
+        type: string
+      commit2:
+        description: 'Second commit/branch/tag (comparison, in this repo)'
+        required: true
+        default: 'mux-syn-trial'
+        type: string
+      mode:
+        # quick: representative bench (bench.toml) at 3 samples
+        # precise: all benches (bench.toml + sweeps) at 5 samples
+        # confirm: bench_confirm_outliers.toml only, at 20 samples
+        description: 'Benchmark mode'
+        required: true
+        default: 'precise'
+        type: choice
+        options:
+          - quick
+          - precise
+          - confirm
+      target:
+        # browser/wasm: wasm build inside headless Chrome only
+        description: 'Bench target (browser = wasm-in-Chrome)'
+        required: true
+        default: 'browser'
+        type: choice
+        options:
+          - all
+          - native
+          - browser
+          - wasm
+
+jobs:
+  compare:
+    runs-on: [self-hosted-ghr, size-l-x64]
+    timeout-minutes: 300
+    env:
+      DEBUG_HARNESS: '1'
+      RUST_LOG: debug
+
+    steps:
+      # Tailscale + SSH first so the runner is reachable during the long compare
+      - name: Setup Tailscale
+        uses: tailscale/github-action@v2
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTH_KEY }}
+
+      - name: Setup SSH
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y openssh-server > /dev/null 2>&1
+          RUNNER_USER=$(whoami)
+          sudo mkdir -p /home/$RUNNER_USER/.ssh
+          sudo bash -c "ssh-keygen -t rsa -N '' -f /home/$RUNNER_USER/.ssh/id_rsa 2>/dev/null || true"
+          sudo bash -c "cat /home/$RUNNER_USER/.ssh/id_rsa.pub >> /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true"
+          sudo chown -R $RUNNER_USER:$RUNNER_USER /home/$RUNNER_USER/.ssh 2>/dev/null || true
+          sudo chmod 700 /home/$RUNNER_USER/.ssh 2>/dev/null || true
+          sudo chmod 600 /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true
+          sudo service ssh restart 2>/dev/null || sudo service sshd restart 2>/dev/null || true
+          sleep 1
+          echo "✅ SSH ready"
+
+      # Checkout default branch to make bench-commit.sh available
+      - name: Checkout scripts
+        uses: actions/checkout@v4
+        with:
+          path: _scripts
+
+      - name: Print Tailscale Connection Info
+        run: |
+          TAILSCALE_IP=$(tailscale ip -4)
+          RUNNER_USER=$(whoami)
+          echo "=========================================="
+          echo "✅ Debug regression compare with SSH Running"
+          echo "=========================================="
+          echo ""
+          echo "🔗 Tailscale IP: $TAILSCALE_IP"
+          echo ""
+          echo "📋 SSH Command:"
+          echo "   ssh -o StrictHostKeyChecking=no $RUNNER_USER@$TAILSCALE_IP"
+          echo ""
+          echo "⚖️  Comparing tlsn ${{ github.event.inputs.commit1 }} vs ${{ github.event.inputs.commit2 }} (${{ github.event.inputs.mode }}, target=${{ github.event.inputs.target }}, DEBUG build, RUST_LOG=$RUST_LOG)"
+          echo ""
+          echo "🏠 Debug logs (live during bench):"
+          echo "   /tmp/prover-debug-logs/<label>-<target>-<config>.log"
+          echo "   e.g. tail -f /tmp/prover-debug-logs/commit1-browser-bench.log"
+          echo ""
+          echo "=========================================="
+          echo ""
+          echo "$TAILSCALE_IP" > tailscale-ip.txt
+          echo "$RUNNER_USER" > ssh-user.txt
+
+      - name: Push IP to scratch branch
+        run: |
+          TAILSCALE_IP=$(cat tailscale-ip.txt)
+          RUNNER_USER=$(cat ssh-user.txt)
+          sudo cat /home/$RUNNER_USER/.ssh/id_rsa > /tmp/ssh-runner-key 2>/dev/null || echo "No key"
+          cp tailscale-ip.txt _scripts/tailscale-ip.txt
+          cp ssh-user.txt _scripts/ssh-user.txt
+          cp /tmp/ssh-runner-key _scripts/ssh-runner-key 2>/dev/null || true
+          cd _scripts
+          git config user.email "ci@local"
+          git config user.name "CI"
+          git checkout -B ci-scratch/${{ github.run_id }}
+          git add -f tailscale-ip.txt ssh-user.txt
+          git add -f ssh-runner-key || echo "No key"
+          git commit -m "tailscale-ssh: ip=$TAILSCALE_IP user=$RUNNER_USER debug-compare ${{ github.event.inputs.commit1 }} vs ${{ github.event.inputs.commit2 }} target=${{ github.event.inputs.target }}"
+          git push -f origin ci-scratch/${{ github.run_id }}
+          echo "✅ Pushed to ci-scratch/${{ github.run_id }}"
+
+      # Setup phase - install all dependencies once
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget gnupg clang build-essential iproute2 iptables
+          # Install Google Chrome (deb package, not snap)
+          wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | sudo apt-key add -
+          sudo sh -c 'echo "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main" >> /etc/apt/sources.list.d/google-chrome.list'
+          sudo apt-get update
+          sudo apt-get install -y google-chrome-stable
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Install Rust nightly
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: nightly
+          targets: wasm32-unknown-unknown
+          components: rust-src
+
+      - name: Create results directory
+        run: mkdir -p /tmp/benchmark-results /tmp/prover-debug-logs
+
+      # ===================================================================
+      # COMMIT 1: Debug build and run benchmarks (branches in this repo)
+      # Logs tee to /tmp/prover-debug-logs/commit1-<target>-<config>.log
+      # ===================================================================
+
+      - name: Checkout ${{ github.event.inputs.commit1 }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.commit1 }}
+          path: tlsn-commit1
+
+      - name: Benchmark ${{ github.event.inputs.commit1 }}
+        working-directory: tlsn-commit1/crates/harness
+        run: ${{ github.workspace }}/_scripts/.github/workflows/bench-commit.sh commit1 ${{ github.event.inputs.mode }} ${{ github.event.inputs.target }}
+
+      - name: Cleanup commit1
+        if: always()
+        run: |
+          cd tlsn-commit1/crates/harness && sudo ./bin/runner clean || true
+
+      # ===================================================================
+      # COMMIT 2: Debug build and run benchmarks (branches in this repo)
+      # Logs tee to /tmp/prover-debug-logs/commit2-<target>-<config>.log
+      # ===================================================================
+
+      - name: Checkout ${{ github.event.inputs.commit2 }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.commit2 }}
+          path: tlsn-commit2
+
+      - name: Benchmark ${{ github.event.inputs.commit2 }}
+        working-directory: tlsn-commit2/crates/harness
+        run: ${{ github.workspace }}/_scripts/.github/workflows/bench-commit.sh commit2 ${{ github.event.inputs.mode }} ${{ github.event.inputs.target }}
+
+      - name: Cleanup commit2
+        if: always()
+        run: |
+          cd tlsn-commit2/crates/harness && sudo ./bin/runner clean || true
+
+      # ===================================================================
+      # HOLD + UPLOADS (never fail on perf: this is a hang-hunt run)
+      # ===================================================================
+
+      - name: Hold for SSH inspection
+        if: always()
+        run: |
+          echo "Benches done (or failed). Debug logs in /tmp/prover-debug-logs/:"
+          ls -la /tmp/prover-debug-logs/ || true
+          echo "Holding 30 min for SSH post-mortem (until $(date -u -d '+30 minutes' '+%H:%M:%S UTC'))."
+          sleep 1800
+          echo "Hold over. Exiting."
+
+      - name: Upload benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results-debug
+          path: /tmp/benchmark-results/
+
+      - name: Upload debug logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prover-debug-logs
+          path: /tmp/prover-debug-logs/
+
+      - name: Cleanup Tailscale
+        if: always()
+        run: |
+          echo "Debug compare complete. Runner shutting down."
+          tailscale logout || true

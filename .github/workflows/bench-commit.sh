@@ -14,12 +14,21 @@
 #
 # Must be run from the harness directory (e.g. tlsn-commit1/crates/harness).
 # Outputs CSV files to /tmp/benchmark-results/<label>-<target>-<config>.csv
+#
+# Env knobs (all optional, defaults preserve release behavior):
+#   DEBUG_HARNESS=1  build with `./build.sh debug` (debug logging compiled in)
+#   RUST_LOG         log filter for the debug build (default: debug when
+#                    DEBUG_HARNESS=1, unset otherwise)
+#   DEBUG_LOG_DIR    directory receiving per-bench log tees
+#                    (default: /tmp/prover-debug-logs, only when DEBUG_HARNESS=1)
 
 set -euo pipefail
 
 LABEL="$1"
 MODE="$2"
 TARGET="${3:-all}"
+DEBUG_HARNESS="${DEBUG_HARNESS:-0}"
+DEBUG_LOG_DIR="${DEBUG_LOG_DIR:-/tmp/prover-debug-logs}"
 
 # normalize: wasm is the browser target (wasm-in-Chrome)
 if [[ "$TARGET" == "wasm" ]]; then
@@ -47,9 +56,17 @@ else
 fi
 
 # --- Build ------------------------------------------------------
-echo "=== Building harness ==="
+echo "=== Building harness (DEBUG_HARNESS=${DEBUG_HARNESS}) ==="
 chmod +x build.sh
-./build.sh
+if [[ "$DEBUG_HARNESS" == "1" ]]; then
+  chmod +x build.wasm.sh
+  ./build.sh debug
+  export RUST_LOG="${RUST_LOG:-debug}"
+  mkdir -p "$DEBUG_LOG_DIR"
+  echo "=== Debug build, RUST_LOG=$RUST_LOG, logs tee to $DEBUG_LOG_DIR ==="
+else
+  ./build.sh
+fi
 
 # --- Setup network ----------------------------------------------
 echo "=== Setting up network ==="
@@ -67,7 +84,13 @@ run_bench() {
   fi
 
   # shellcheck disable=SC2086
-  ./bin/runner $target_flag bench --config "$config" $samples_args
+  if [[ "$DEBUG_HARNESS" == "1" ]]; then
+    local log_file="${DEBUG_LOG_DIR}/${LABEL}-${target}-${config%.toml}.log"
+    echo "=== Logging to $log_file (RUST_LOG=$RUST_LOG) ==="
+    ./bin/runner $target_flag bench --config "$config" $samples_args 2>&1 | tee "$log_file"
+  else
+    ./bin/runner $target_flag bench --config "$config" $samples_args
+  fi
   cp metrics.csv "${RESULTS_DIR}/${LABEL}-${target}-${config%.toml}.csv"
 }
 
