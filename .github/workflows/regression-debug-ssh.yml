@@ -6,9 +6,12 @@ name: Regression Detection Debug (SSH)
 #   - builds the harness with `./build.sh debug` (DEBUG_HARNESS=1), so the
 #     prover/executor emit tracing logs (needs RUST_LOG, default: debug)
 #   - each bench run tees runner output to
-#     /tmp/prover-debug-logs/<label>-<target>-<config>.log for live SSH
-#     inspection when the prover bench hangs (precise + browser is the known
-#     hanging configuration)
+#     /tmp/prover-debug-logs/<label>-<target>-<config>-chunk<N>.log for live
+#     SSH inspection when the prover bench hangs (precise + browser is the
+#     known hanging configuration)
+#   - browser benches run in chunks (fresh browser per chunk, see
+#     bench-commit.sh BROWSER_MAX_ITERS_PER_SESSION) to bound the wasm
+#     prover thread leak; chunk CSVs are amalgamated transparently
 #   - holds 30 min after the benches for post-mortem SSH before cleanup
 #   - uploads results + debug logs, but never fails on perf regressions
 #
@@ -104,8 +107,8 @@ jobs:
           echo "⚖️  Comparing tlsn ${{ github.event.inputs.commit1 }} vs ${{ github.event.inputs.commit2 }} (${{ github.event.inputs.mode }}, target=${{ github.event.inputs.target }}, DEBUG build, RUST_LOG=$RUST_LOG)"
           echo ""
           echo "🏠 Debug logs (live during bench):"
-          echo "   /tmp/prover-debug-logs/<label>-<target>-<config>.log"
-          echo "   e.g. tail -f /tmp/prover-debug-logs/commit1-browser-bench.log"
+          echo "   /tmp/prover-debug-logs/<label>-<target>-<config>-chunk<N>.log"
+          echo "   e.g. tail -f /tmp/prover-debug-logs/commit1-browser-bench-chunk1.log"
           echo ""
           echo "=========================================="
           echo ""
