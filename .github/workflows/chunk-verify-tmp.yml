@@ -125,12 +125,21 @@ jobs:
           CSV=/tmp/benchmark-results/verify-browser-bench.csv
           ls -la "$CSV"
           head -n 2 "$CSV" | cut -c1-200
+          # 3 chunks x (3 warmup rows with empty group + 3 measured rows)
+          # = 1 header + 18 data rows; warmup rows are serialized by the
+          # runner (pre-existing behavior, symmetric for both commits).
           lines=$(wc -l < "$CSV")
-          echo "total lines: $lines (expect 10 = 1 header + 9 rows)"
-          test "$lines" -eq 10 || exit 1
+          echo "total lines: $lines (expect 19 = 1 header + 18 rows)"
+          test "$lines" -eq 19 || exit 1
           # header exactly once
           hdr=$(head -n 1 "$CSV")
           test "$(grep -c -F "$hdr" "$CSV")" -eq 1 || { echo "header duplicated/missing"; exit 1; }
+          # measured rows: 3 per group (1 sample x 3 chunks)
+          for g in cable fiber mobile_5g; do
+            n=$(awk -F, -v g="$g" 'NR>1 && $1==g' "$CSV" | wc -l)
+            echo "group $g measured rows: $n (expect 3)"
+            test "$n" -eq 3 || exit 1
+          done
           echo "=== ALL CHUNK-VERIFY ASSERTIONS PASSED ==="
 
       - name: Hold briefly for SSH on failure
