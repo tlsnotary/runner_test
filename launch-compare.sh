@@ -8,7 +8,7 @@ fi
 # (e.g. mux-syn-trial) are parked here and compared against main.
 #
 # Usage:
-#   ./launch-compare.sh [--commit1 REF] [--commit2 REF] [--mode quick|precise]
+#   ./launch-compare.sh [--commit1 REF] [--commit2 REF] [--mode quick|precise|confirm]
 #                       [--target all|native|browser|wasm]
 #                       [--yes] [--no-wait] [--dry-run] [--list]
 #                       [--attach [RUN_ID]] [--print-only]
@@ -53,7 +53,7 @@ usage() {
   echo "Options:"
   echo "  --commit1 REF       Baseline ref in this repo (default: main)"
   echo "  --commit2 REF       Comparison ref in this repo (default: newest branch)"
-  echo "  --mode MODE         quick|precise (default: quick)"
+  echo "  --mode MODE         quick|precise|confirm (default: quick)"
   echo "  --target TARGET     all|native|browser|wasm (default: all;"
   echo "                      browser = wasm-in-Chrome, wasm is an alias)"
   echo "  --attach [RUN_ID]   Reuse already-launched run (default: newest active)"
@@ -313,16 +313,18 @@ if [[ -z "$MODE" && -t 0 && "$ASSUME_YES" -eq 0 ]]; then
   echo "Mode:"
   echo "  1) quick   (bench.toml, 3 samples)"
   echo "  2) precise (all sweeps, 5 samples)"
+  echo "  3) confirm (bench_confirm_outliers.toml only, 20 samples)"
   read -rp "Mode (default: quick): " ans
   case "${ans:-1}" in
     2|precise) MODE="precise" ;;
+    3|confirm) MODE="confirm" ;;
     *) MODE="quick" ;;
   esac
 fi
 MODE="${MODE:-quick}"
 
-if [[ "$MODE" != "quick" && "$MODE" != "precise" ]]; then
-  echo "Invalid mode: $MODE (use quick|precise)" >&2
+if [[ "$MODE" != "quick" && "$MODE" != "precise" && "$MODE" != "confirm" ]]; then
+  echo "Invalid mode: $MODE (use quick|precise|confirm)" >&2
   exit 1
 fi
 

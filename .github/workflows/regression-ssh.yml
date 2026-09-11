@@ -16,6 +16,8 @@ on:
       mode:
         # quick: representative bench (bench.toml) at 3 samples
         # precise: all benches (bench.toml + sweeps) at 5 samples
+        # confirm: bench_confirm_outliers.toml only, at 20 samples -- for
+        #   re-checking specific sweep points flagged by a prior precise run
         description: 'Benchmark mode'
         required: true
         default: 'quick'
@@ -23,6 +25,7 @@ on:
         options:
           - quick
           - precise
+          - confirm
       target:
         # all: run both native and browser benches
         # native: host executor only
@@ -199,6 +202,8 @@ jobs:
           CONFIGS="bench"
           if [ "${{ github.event.inputs.mode }}" = "precise" ]; then
             CONFIGS="bench bench_bandwidth_sweep bench_latency_sweep bench_download_sweep"
+          elif [ "${{ github.event.inputs.mode }}" = "confirm" ]; then
+            CONFIGS="bench_confirm_outliers"
           fi
           TARGETS="native browser"
           if [ "${{ github.event.inputs.target }}" = "native" ]; then

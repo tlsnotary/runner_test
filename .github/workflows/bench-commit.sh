@@ -5,7 +5,10 @@
 # Usage: bench-commit.sh <label> <mode> [target]
 #
 #   label   identifier used for output filenames (e.g. commit1, commit2)
-#   mode    "quick" (3 samples, bench.toml only) or "precise" (5 samples + sweeps)
+#   mode    "quick" (3 samples, bench.toml only), "precise" (5 samples +
+#           sweeps), or "confirm" (20 samples, bench_confirm_outliers.toml
+#           only -- for re-checking specific sweep points flagged by a prior
+#           precise run)
 #   target  "all" (default), "native", "browser", or "wasm" (alias of browser,
 #           which runs the wasm build inside headless Chrome)
 #
@@ -37,6 +40,8 @@ mkdir -p "$RESULTS_DIR"
 
 if [[ "$MODE" == "quick" ]]; then
   SAMPLES_ARGS="--samples 3 --samples-override"
+elif [[ "$MODE" == "confirm" ]]; then
+  SAMPLES_ARGS="--samples 20 --samples-override"
 else
   SAMPLES_ARGS="--samples 5 --samples-override"
 fi
@@ -67,6 +72,12 @@ run_bench() {
 }
 
 for target in $TARGETS; do
+  if [[ "$MODE" == "confirm" ]]; then
+    echo "=== Running ${target} bench_confirm_outliers ==="
+    run_bench "$target" bench_confirm_outliers.toml "$SAMPLES_ARGS"
+    continue
+  fi
+
   echo "=== Running ${target} benchmarks ==="
   run_bench "$target" bench.toml "$SAMPLES_ARGS"
 
