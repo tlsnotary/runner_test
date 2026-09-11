@@ -183,6 +183,9 @@ jobs:
       # ===================================================================
 
       - name: Upload benchmark results
+        # Always upload: on bench failure the completed commit's CSVs are
+        # still valuable (and the only downloadable record of the run).
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: benchmark-results
