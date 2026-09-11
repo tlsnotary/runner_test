@@ -245,6 +245,14 @@ pub struct Blinder([u8; 16]);
 opaque_debug::implement!(Blinder);
 
 impl Blinder {
+    /// Returns a randomly sampled blinder.
+    ///
+    /// (Inherent constructor so callers on rand 0.10 don't need the
+    /// `Distribution<Blinder>` impl, which is bound to rand 0.9.)
+    pub fn random() -> Self {
+        rand::random()
+    }
+
     /// Returns the blinder as a byte slice.
     pub fn as_bytes(&self) -> &[u8] {
         &self.0

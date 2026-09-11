@@ -9,7 +9,7 @@ use std::{
 };
 
 use futures::{AsyncRead, AsyncWrite};
-use mpz_common::{Executor, io::Io, mux::Mux};
+use mpz_common::{io::Io, mux::Mux, session::Session as MpzSession, thread_pool::ThreadPool};
 use tlsn_core::config::{prover::ProverConfig, verifier::VerifierConfig};
 use tlsn_mux::{Connection, Handle};
 
@@ -37,7 +37,7 @@ use crate::{
 #[must_use = "session must be polled continuously to make progress, including during closing."]
 pub struct Session<Io> {
     conn: Option<Connection<Io>>,
-    executor: Executor,
+    session: MpzSession,
     handle: Handle,
 }
 
@@ -57,13 +57,13 @@ where
 
         let conn = tlsn_mux::Connection::new(io, mux_config);
         let handle = conn.handle().expect("handle should be available");
-        let executor = build_executor(MuxHandle {
+        let session = build_session(MuxHandle {
             handle: handle.clone(),
         });
 
         Self {
             conn: Some(conn),
-            executor,
+            session,
             handle,
         }
     }
@@ -73,7 +73,7 @@ where
         &mut self,
         config: ProverConfig,
     ) -> Result<Prover<prover_state::Initialized>> {
-        let ctx = self.executor.new_context().map_err(|e| {
+        let ctx = self.session.new_context().map_err(|e| {
             Error::internal()
                 .with_msg("failed to create new prover")
                 .with_source(e)
@@ -87,7 +87,7 @@ where
         &mut self,
         config: VerifierConfig,
     ) -> Result<Verifier<verifier_state::Initialized>> {
-        let ctx = self.executor.new_context().map_err(|e| {
+        let ctx = self.session.new_context().map_err(|e| {
             Error::internal()
                 .with_msg("failed to create new verifier")
                 .with_source(e)
@@ -161,7 +161,7 @@ where
                 waker: waker.clone(),
             },
             SessionHandle {
-                executor: self.executor,
+                session: self.session,
                 should_close,
                 waker,
                 handle: self.handle,
@@ -246,7 +246,7 @@ where
 ///
 /// Used to create provers/verifiers and control the session lifecycle.
 pub struct SessionHandle {
-    executor: Executor,
+    session: MpzSession,
     should_close: Arc<AtomicBool>,
     waker: Arc<Mutex<Option<Waker>>>,
     handle: Handle,
@@ -258,7 +258,7 @@ impl SessionHandle {
         &mut self,
         config: ProverConfig,
     ) -> Result<Prover<prover_state::Initialized>> {
-        let ctx = self.executor.new_context().map_err(|e| {
+        let ctx = self.session.new_context().map_err(|e| {
             Error::internal()
                 .with_msg("failed to create new prover")
                 .with_source(e)
@@ -272,7 +272,7 @@ impl SessionHandle {
         &mut self,
         config: VerifierConfig,
     ) -> Result<Verifier<verifier_state::Initialized>> {
-        let ctx = self.executor.new_context().map_err(|e| {
+        let ctx = self.session.new_context().map_err(|e| {
             Error::internal()
                 .with_msg("failed to create new verifier")
                 .with_source(e)
@@ -312,21 +312,26 @@ impl Mux for MuxHandle {
     }
 }
 
-/// Builds a work-stealing executor with the given muxer.
-fn build_executor(mux: MuxHandle) -> Executor {
+/// Builds a work-stealing thread pool and mux-bound session.
+fn build_session(mux: MuxHandle) -> MpzSession {
     #[cfg(all(feature = "web", target_arch = "wasm32"))]
     let cores = web_spawn::available_parallelism().map(|n| n.get());
 
     #[cfg(not(all(feature = "web", target_arch = "wasm32")))]
     let cores = std::thread::available_parallelism().map(|n| n.get());
 
-    let builder = Executor::builder().num_threads(cores.unwrap_or(8));
+    let pool = ThreadPool::builder().num_threads(cores.unwrap_or(8));
 
     #[cfg(all(feature = "web", target_arch = "wasm32"))]
-    let builder = builder.spawn(|f| {
+    let pool = pool.spawn(|f| {
         let _ = web_spawn::spawn(f);
         Ok(())
     });
 
-    builder.build(mux)
+    let pool = pool.build().expect("mpz thread pool should build");
+
+    MpzSession::builder()
+        .pool(pool)
+        .build(mux)
+        .expect("mpz session should build")
 }

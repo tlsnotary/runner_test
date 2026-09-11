@@ -43,7 +43,10 @@ ring = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-rand = { workspace = true }
+# mpz-pr449 branch: mpz bumped rand 0.9 -> 0.10; this crate hands RNGs to
+# mpz APIs, so it must use rand 0.10 too (usage is already 0.9-new-style and
+# 0.10-compatible: rand::rng(), Rng::random()).
+rand = "0.10"
 aes-gcm = { workspace = true }
 tokio = { workspace = true, features = ["sync"] }
 pin-project-lite = { workspace = true }

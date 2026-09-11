@@ -50,7 +50,9 @@ ctr = { workspace = true }
 futures = { workspace = true }
 opaque-debug = { workspace = true }
 pin-project-lite = { workspace = true }
-rand = { workspace = true }
+# mpz-pr449 branch: mpz bumped rand 0.9 -> 0.10; this crate hands RNGs to
+# mpz APIs, so it must use rand 0.10 too.
+rand = "0.10"
 rustls-pki-types = { workspace = true }
 rustls-webpki = { workspace = true }
 thiserror = { workspace = true }
