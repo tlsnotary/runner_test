@@ -1,0 +1,31 @@
+#### Confirm Outliers Benchmark ####
+#
+# Isolates specific sweep points flagged by a prior precise-mode comparison
+# so they can be re-measured at a higher sample count (see mode "confirm"
+# in bench-commit.sh, which runs this at --samples 20).
+#
+# Currently isolates:
+#   - protocol_latency=200 (from bench_latency_sweep.toml, fixed:
+#     bandwidth=100, upload-size=1024, download-size=2048)
+#   - download-size=40960 (from bench_download_sweep.toml, fixed:
+#     bandwidth=100, protocol_latency=25, upload-size=1024)
+
+[[group]]
+name = "latency_sweep_confirm"
+bandwidth = 100
+upload-size = 1024
+download-size = 2048
+
+[[bench]]
+group = "latency_sweep_confirm"
+protocol_latency = 200
+
+[[group]]
+name = "download_sweep_confirm"
+bandwidth = 100
+protocol_latency = 25
+upload-size = 1024
+
+[[bench]]
+group = "download_sweep_confirm"
+download-size = 40960
