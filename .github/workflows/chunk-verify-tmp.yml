@@ -1,0 +1,163 @@
+name: Chunk Verify (TMP)
+
+# TEMPORARY: verifies bench-commit.sh bench-slice tiling + amalgamation.
+# Runs precise/browser on bench.toml + bench_download_sweep.toml only
+# (bench.toml: 3 entries x 5 rounds -> 5 sessions;
+#  download sweep: slices of 5+3 x 5 rounds -> 10 sessions),
+# then asserts fresh browser per chunk and exact amalgamated totals.
+# Delete this file after verification.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: [self-hosted-ghr, size-l-x64]
+    timeout-minutes: 120
+    env:
+      DEBUG_HARNESS: '1'
+      RUST_LOG: debug
+      BENCH_CONFIGS: 'bench_download_sweep.toml'
+
+    steps:
+      - name: Setup Tailscale
+        uses: tailscale/github-action@v2
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTH_KEY }}
+
+      - name: Setup SSH
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y openssh-server > /dev/null 2>&1
+          RUNNER_USER=$(whoami)
+          sudo mkdir -p /home/$RUNNER_USER/.ssh
+          sudo bash -c "ssh-keygen -t rsa -N '' -f /home/$RUNNER_USER/.ssh/id_rsa 2>/dev/null || true"
+          sudo bash -c "cat /home/$RUNNER_USER/.ssh/id_rsa.pub >> /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true"
+          sudo chown -R $RUNNER_USER:$RUNNER_USER /home/$RUNNER_USER/.ssh 2>/dev/null || true
+          sudo chmod 700 /home/$RUNNER_USER/.ssh 2>/dev/null || true
+          sudo chmod 600 /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true
+          sudo service ssh restart 2>/dev/null || sudo service sshd restart 2>/dev/null || true
+          sleep 1
+          echo "✅ SSH ready"
+
+      - name: Checkout scripts
+        uses: actions/checkout@v4
+        with:
+          path: _scripts
+
+      - name: Print Tailscale Connection Info
+        run: |
+          TAILSCALE_IP=$(tailscale ip -4)
+          RUNNER_USER=$(whoami)
+          echo "🔗 Tailscale IP: $TAILSCALE_IP"
+          echo "📋 SSH: ssh -o StrictHostKeyChecking=no $RUNNER_USER@$TAILSCALE_IP"
+          echo "$TAILSCALE_IP" > tailscale-ip.txt
+          echo "$RUNNER_USER" > ssh-user.txt
+
+      - name: Push IP to scratch branch
+        run: |
+          TAILSCALE_IP=$(cat tailscale-ip.txt)
+          RUNNER_USER=$(cat ssh-user.txt)
+          sudo cat /home/$RUNNER_USER/.ssh/id_rsa > /tmp/ssh-runner-key 2>/dev/null || echo "No key"
+          cp tailscale-ip.txt _scripts/tailscale-ip.txt
+          cp ssh-user.txt _scripts/ssh-user.txt
+          cp /tmp/ssh-runner-key _scripts/ssh-runner-key 2>/dev/null || true
+          cd _scripts
+          git config user.email "ci@local"
+          git config user.name "CI"
+          git checkout -B ci-scratch/${{ github.run_id }}
+          git add -f tailscale-ip.txt ssh-user.txt
+          git add -f ssh-runner-key || echo "No key"
+          git commit -m "tailscale-ssh: ip=$TAILSCALE_IP user=$RUNNER_USER chunk-verify-tmp"
+          git push -f origin ci-scratch/${{ github.run_id }}
+          echo "✅ Pushed to ci-scratch/${{ github.run_id }}"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget gnupg clang build-essential iproute2 iptables
+          wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | sudo apt-key add -
+          sudo sh -c 'echo "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main" >> /etc/apt/sources.list.d/google-chrome.list'
+          sudo apt-get update
+          sudo apt-get install -y google-chrome-stable
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Install Rust nightly
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: nightly
+          targets: wasm32-unknown-unknown
+          components: rust-src
+
+      - name: Create results directory
+        run: mkdir -p /tmp/benchmark-results /tmp/prover-debug-logs
+
+      - name: Checkout harness source
+        uses: actions/checkout@v4
+        with:
+          path: tlsn-verify
+
+      - name: Chunked browser bench (precise, bench + download sweep)
+        working-directory: tlsn-verify/crates/harness
+        run: ${{ github.workspace }}/_scripts/.github/workflows/bench-commit.sh verify precise browser
+
+      - name: Assert splicing correctness
+        run: |
+          set -euo pipefail
+          echo "=== chunk logs ==="
+          ls -la /tmp/prover-debug-logs/
+          check_chunks() { # $1 = prefix, $2 = expected count
+            local i f n
+            for i in $(seq 1 "$2"); do
+              f="/tmp/prover-debug-logs/verify-browser-${1}-chunk${i}.log"
+              test -f "$f" || { echo "MISSING $f"; exit 1; }
+              n=$(grep -c "executor initialized" "$f" || true)
+              echo "${1} chunk${i}: executor initialized x$n"
+              test "$n" -ge 1 || { echo "chunk${i} has no fresh browser session"; exit 1; }
+            done
+            test ! -f "/tmp/prover-debug-logs/verify-browser-${1}-chunk$(( $2 + 1 )).log" \
+              || { echo "UNEXPECTED chunk $(( $2 + 1 )) for $1"; exit 1; }
+          }
+          check_chunks bench 5
+          check_chunks bench_download_sweep 10
+          echo "=== amalgamated CSVs ==="
+          # bench.toml: 5 chunks x (3 warmup + 3 measured) = 30 rows + header
+          CSV=/tmp/benchmark-results/verify-browser-bench.csv
+          lines=$(wc -l < "$CSV")
+          echo "bench.csv lines: $lines (expect 31)"
+          test "$lines" -eq 31 || exit 1
+          hdr=$(head -n 1 "$CSV")
+          test "$(grep -c -F "$hdr" "$CSV")" -eq 1 || { echo "bench header duplicated/missing"; exit 1; }
+          for g in cable fiber mobile_5g; do
+            n=$(awk -F, -v g="$g" 'NR>1 && $1==g' "$CSV" | wc -l)
+            echo "bench group $g rows: $n (expect 5)"
+            test "$n" -eq 5 || exit 1
+          done
+          # download sweep: 10 chunks x 3 warmup + 40 measured = 70 rows + header
+          CSV=/tmp/benchmark-results/verify-browser-bench_download_sweep.csv
+          lines=$(wc -l < "$CSV")
+          echo "download csv lines: $lines (expect 71)"
+          test "$lines" -eq 71 || exit 1
+          hdr=$(head -n 1 "$CSV")
+          test "$(grep -c -F "$hdr" "$CSV")" -eq 1 || { echo "download header duplicated/missing"; exit 1; }
+          for s in 1024 2048 5120 10240 20480 30720 40960 51200; do
+            n=$(awk -F, -v s="$s" 'NR>1 && $7==s' "$CSV" | wc -l)
+            echo "download_size $s rows: $n (expect 5)"
+            test "$n" -eq 5 || exit 1
+          done
+          echo "=== ALL CHUNK-VERIFY ASSERTIONS PASSED ==="
+
+      - name: Hold briefly for SSH on failure
+        if: failure()
+        run: |
+          echo "Assertions failed. Holding 15 min for SSH inspection."
+          sleep 900
+
+      - name: Cleanup
+        if: always()
+        run: |
+          cd tlsn-verify/crates/harness && sudo ./bin/runner clean || true
+          tailscale logout || true

@@ -23,10 +23,13 @@
 #                    (default: /tmp/prover-debug-logs, only when DEBUG_HARNESS=1)
 #   BROWSER_MAX_ITERS_PER_SESSION
 #                    max measured bench iterations per browser session
-#                    (default: 10). The wasm prover leaks threads/workers per
-#                    iteration, so browser benches are split into chunks, each
-#                    chunk getting a fresh browser; chunk CSVs are then
+#                    (default: 5). The browser prover stalls after a handful
+#                    of iterations, so browser benches are split into chunks,
+#                    each chunk getting a fresh browser; chunk CSVs are then
 #                    amalgamated. Total iteration counts are unchanged.
+#   BENCH_CONFIGS    space-separated config override for the precise sweeps
+#                    (default: bandwidth/latency/download sweeps). Used to
+#                    target a single sweep in smoke tests.
 
 set -euo pipefail
 
@@ -35,7 +38,8 @@ MODE="$2"
 TARGET="${3:-all}"
 DEBUG_HARNESS="${DEBUG_HARNESS:-0}"
 DEBUG_LOG_DIR="${DEBUG_LOG_DIR:-/tmp/prover-debug-logs}"
-BROWSER_MAX_ITERS_PER_SESSION="${BROWSER_MAX_ITERS_PER_SESSION:-10}"
+BROWSER_MAX_ITERS_PER_SESSION="${BROWSER_MAX_ITERS_PER_SESSION:-5}"
+BENCH_CONFIGS="${BENCH_CONFIGS:-bench_bandwidth_sweep.toml bench_latency_sweep.toml bench_download_sweep.toml}"
 
 # normalize: wasm is the browser target (wasm-in-Chrome)
 if [[ "$TARGET" == "wasm" ]]; then
@@ -85,6 +89,24 @@ sudo ./bin/runner setup
 # measured iterations, each chunk in a fresh browser session (fresh
 # `./bin/runner bench` process), then amalgamate the chunk CSVs. Total
 # iteration counts are identical to a single run.
+#
+# Tiling: sample rounds outer, bench-entry slices inner. Each chunk run uses
+# --samples 1 on a generated config holding a slice of [[bench]] entries
+# (all [[group]] definitions are kept), so every chunk runs at most
+# BROWSER_MAX_ITERS_PER_SESSION measured iterations regardless of group
+# count. Each chunk still runs its own warmup.
+make_chunk_config() {
+  local config="$1" start="$2" count="$3" outfile="$4"
+  awk -v s="$start" -v n="$count" '
+    /^\[\[bench\]\]/ { idx++; inbench=1 }
+    !inbench { header = header $0 "\n"; next }
+    { blocks[idx] = blocks[idx] $0 "\n" }
+    END {
+      printf "%s", header;
+      for (i = s; i < s + n && i <= idx; i++) printf "%s", blocks[i];
+    }' "$config" > "$outfile"
+}
+
 run_bench() {
   local target="$1"
   local config="$2"
@@ -101,42 +123,47 @@ run_bench() {
     return 0
   fi
 
-  local groups
-  groups=$(grep -c '^\[\[bench\]\]' "$config" || true)
-  if [[ "$groups" -lt 1 ]]; then
-    groups=1
+  local entries
+  entries=$(grep -c '^\[\[bench\]\]' "$config" || true)
+  if [[ "$entries" -lt 1 ]]; then
+    entries=1
   fi
-  local per_chunk=$((BROWSER_MAX_ITERS_PER_SESSION / groups))
-  if [[ "$per_chunk" -lt 1 ]]; then
-    per_chunk=1
+  local cap="$BROWSER_MAX_ITERS_PER_SESSION"
+  if [[ "$cap" -lt 1 ]]; then
+    cap=1
   fi
-  if [[ "$per_chunk" -gt "$samples" ]]; then
-    per_chunk="$samples"
+  # bench entries per chunk run (each run uses --samples 1)
+  local slice="$cap"
+  if [[ "$slice" -gt "$entries" ]]; then
+    slice="$entries"
   fi
-  echo "=== Browser chunking: ${config} groups=${groups} samples=${samples} -> samples-per-chunk=${per_chunk} ==="
+  echo "=== Browser chunking: ${config} entries=${entries} samples=${samples} -> slice=${slice} bench(es) x 1 sample per chunk (cap ${cap}/session) ==="
 
   local chunk_dir
   chunk_dir=$(mktemp -d)
-  local remaining="$samples"
   local chunk=0
   local chunk_files=()
-  while [[ "$remaining" -gt 0 ]]; do
-    local n="$per_chunk"
-    if [[ "$n" -gt "$remaining" ]]; then
-      n="$remaining"
-    fi
-    chunk=$((chunk + 1))
-    echo "=== Chunk ${chunk}: ${target} ${config} samples=${n} (fresh browser session) ==="
-    if [[ "$DEBUG_HARNESS" == "1" ]]; then
-      local log_file="${DEBUG_LOG_DIR}/${LABEL}-${target}-${config%.toml}-chunk${chunk}.log"
-      echo "=== Logging to $log_file (RUST_LOG=$RUST_LOG) ==="
-      ./bin/runner $target_flag bench --config "$config" --samples "$n" --samples-override 2>&1 | tee "$log_file"
-    else
-      ./bin/runner $target_flag bench --config "$config" --samples "$n" --samples-override
-    fi
-    cp metrics.csv "${chunk_dir}/chunk-${chunk}.csv"
-    chunk_files+=("${chunk_dir}/chunk-${chunk}.csv")
-    remaining=$((remaining - n))
+  local round start
+  for ((round = 1; round <= samples; round++)); do
+    for ((start = 1; start <= entries; start += slice)); do
+      local count="$slice"
+      if [[ $((start + count - 1)) -gt "$entries" ]]; then
+        count=$((entries - start + 1))
+      fi
+      chunk=$((chunk + 1))
+      local chunk_config="${chunk_dir}/chunk-${chunk}.toml"
+      make_chunk_config "$config" "$start" "$count" "$chunk_config"
+      echo "=== Chunk ${chunk}: ${target} ${config} round ${round}/${samples} benches ${start}-$((start + count - 1))/${entries} (fresh browser session) ==="
+      if [[ "$DEBUG_HARNESS" == "1" ]]; then
+        local log_file="${DEBUG_LOG_DIR}/${LABEL}-${target}-${config%.toml}-chunk${chunk}.log"
+        echo "=== Logging to $log_file (RUST_LOG=$RUST_LOG) ==="
+        ./bin/runner $target_flag bench --config "$chunk_config" --samples 1 --samples-override 2>&1 | tee "$log_file"
+      else
+        ./bin/runner $target_flag bench --config "$chunk_config" --samples 1 --samples-override
+      fi
+      cp metrics.csv "${chunk_dir}/chunk-${chunk}.csv"
+      chunk_files+=("${chunk_dir}/chunk-${chunk}.csv")
+    done
   done
 
   # Amalgamate: header from first chunk + data rows from all chunks.
@@ -161,7 +188,8 @@ for target in $TARGETS; do
   run_bench "$target" bench.toml "$SAMPLES"
 
   if [[ "$MODE" == "precise" ]]; then
-    for config in bench_bandwidth_sweep.toml bench_latency_sweep.toml bench_download_sweep.toml; do
+    # shellcheck disable=SC2086
+    for config in $BENCH_CONFIGS; do
       echo "=== Running ${target} ${config} ==="
       run_bench "$target" "$config" 5
     done
