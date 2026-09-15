@@ -1,0 +1,253 @@
+name: Wasm Test Debug (SSH)
+
+# Hang-hunt variant of the upstream `Build and Test wasm` job
+# (tlsnotary/tlsn `.github/workflows/ci.yml` @ head).
+#
+# Upstream symptom (tlsn#1182, run 34974755758/job 104399562940):
+#   ./bin/runner --target browser test
+#   sdk_core: passed   (~7s after network setup)
+#   proxy: passed      (~110s later)
+#   ...then silence until timeout; orphan `runner` had to be SIGTERMed.
+# The next test after proxy (inventory order, expected: `mpc`, the
+# browser-prover MPC test) never completes.
+#
+# Differences vs upstream:
+#   - harness built with `./build.sh debug`, so prover/executor emit
+#     tracing logs (RUST_LOG, default: debug)
+#   - runner output tees to /tmp/wasm-debug-logs/wasm-browser-test.log
+#     for live SSH inspection while the test hangs
+#   - Tailscale + SSH up front, connection info pushed to
+#     ci-scratch/<run_id> (same pattern as Regression Detection Debug)
+#   - holds after the test run for post-mortem SSH, then uploads logs
+#   - test step is wrapped in `timeout ... || true` so a hang still
+#     reaches the hold/uploads instead of dying at job timeout
+#   - Chrome via apt (self-hosted runner) instead of
+#     browser-actions/setup-chrome (GHA-hosted only); Rust versions
+#     track upstream head (stable 1.95.0 + nightly with wasm targets)
+#
+# Usage: dispatch with tlsn_ref (default: main = tlsn head), SSH in via
+# the ci-scratch/<run_id> branch, then e.g.:
+#   tail -f /tmp/wasm-debug-logs/wasm-browser-test.log
+#   ./bin/runner --target browser test --list        # inventory order
+#   ./bin/runner --target browser test --name mpc    # suspect test alone
+
+on:
+  workflow_dispatch:
+    inputs:
+      tlsn_ref:
+        description: 'tlsnotary/tlsn ref to check out (branch/tag/SHA, tracks head)'
+        required: true
+        default: 'main'
+        type: string
+      test_name:
+        description: 'Test name prefix filter (empty = all tests, e.g. mpc for the suspect)'
+        required: false
+        default: ''
+        type: string
+      rust_log:
+        description: 'RUST_LOG filter for the debug build'
+        required: true
+        default: 'debug'
+        type: string
+      hold_minutes:
+        description: 'Minutes to hold for SSH post-mortem after the test run'
+        required: true
+        default: '90'
+        type: string
+      runs_on:
+        description: 'Runner label (ubuntu-latest reproduces the stock GH hang env; self-hosted-ghr for the local runner)'
+        required: true
+        default: 'ubuntu-latest'
+        type: string
+
+jobs:
+  wasm-debug:
+    runs-on: ${{ github.event.inputs.runs_on }}
+    timeout-minutes: 300
+    env:
+      RUST_LOG: ${{ github.event.inputs.rust_log }}
+      RUST_VERSION: 1.95.0
+
+    steps:
+      # Tailscale + SSH first so the runner is reachable during the hang
+      - name: Setup Tailscale
+        uses: tailscale/github-action@v2
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTH_KEY }}
+
+      - name: Setup SSH
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y openssh-server > /dev/null 2>&1
+          RUNNER_USER=$(whoami)
+          sudo mkdir -p /home/$RUNNER_USER/.ssh
+          sudo bash -c "ssh-keygen -t rsa -N '' -f /home/$RUNNER_USER/.ssh/id_rsa 2>/dev/null || true"
+          sudo bash -c "cat /home/$RUNNER_USER/.ssh/id_rsa.pub >> /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true"
+          sudo chown -R $RUNNER_USER:$RUNNER_USER /home/$RUNNER_USER/.ssh 2>/dev/null || true
+          sudo chmod 700 /home/$RUNNER_USER/.ssh 2>/dev/null || true
+          sudo chmod 600 /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true
+          sudo service ssh restart 2>/dev/null || sudo service sshd restart 2>/dev/null || true
+          sleep 1
+          echo "✅ SSH ready"
+
+      # Checkout this repo's default branch to _scripts (scratch push only)
+      - name: Checkout scripts
+        uses: actions/checkout@v4
+        with:
+          path: _scripts
+
+      - name: Print Tailscale Connection Info
+        run: |
+          TAILSCALE_IP=$(tailscale ip -4)
+          RUNNER_USER=$(whoami)
+          echo "=========================================="
+          echo "✅ Wasm hang-hunt with SSH Running"
+          echo "=========================================="
+          echo ""
+          echo "🔗 Tailscale IP: $TAILSCALE_IP"
+          echo ""
+          echo "📋 SSH Command:"
+          echo "   ssh -o StrictHostKeyChecking=no $RUNNER_USER@$TAILSCALE_IP"
+          echo ""
+          echo "🧪 tlsnotary/tlsn@${{ github.event.inputs.tlsn_ref }} :: ./bin/runner --target browser test ${{ github.event.inputs.test_name }}"
+          echo "   (DEBUG build, RUST_LOG=$RUST_LOG)"
+          echo ""
+          echo "🏠 Live logs during the hang:"
+          echo "   /tmp/wasm-debug-logs/wasm-browser-test.log"
+          echo "   e.g. tail -f /tmp/wasm-debug-logs/wasm-browser-test.log"
+          echo "   re-run suspect: cd tlsn-head/crates/harness && ./bin/runner --target browser test --name mpc"
+          echo ""
+          echo "=========================================="
+          echo ""
+          echo "$TAILSCALE_IP" > tailscale-ip.txt
+          echo "$RUNNER_USER" > ssh-user.txt
+
+      - name: Push IP to scratch branch
+        run: |
+          TAILSCALE_IP=$(cat tailscale-ip.txt)
+          RUNNER_USER=$(cat ssh-user.txt)
+          sudo cat /home/$RUNNER_USER/.ssh/id_rsa > /tmp/ssh-runner-key 2>/dev/null || echo "No key"
+          cp tailscale-ip.txt _scripts/tailscale-ip.txt
+          cp ssh-user.txt _scripts/ssh-user.txt
+          cp /tmp/ssh-runner-key _scripts/ssh-runner-key 2>/dev/null || true
+          cd _scripts
+          git config user.email "ci@local"
+          git config user.name "CI"
+          git checkout -B ci-scratch/${{ github.run_id }}
+          git add -f tailscale-ip.txt ssh-user.txt
+          git add -f ssh-runner-key || echo "No key"
+          git commit -m "tailscale-ssh: ip=$TAILSCALE_IP user=$RUNNER_USER wasm-debug tlsn@${{ github.event.inputs.tlsn_ref }} test=${{ github.event.inputs.test_name }}"
+          git push -f origin ci-scratch/${{ github.run_id }}
+          echo "✅ Pushed to ci-scratch/${{ github.run_id }}"
+
+      # Setup phase - mirrors upstream ci.yml wasm job.
+      # Stock GH runner (ubuntu-latest): use browser-actions/setup-chrome
+      # exactly like upstream. Self-hosted: Chrome via apt (no snap).
+      - name: Install build dependencies (self-hosted)
+        if: github.event.inputs.runs_on != 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget gnupg clang build-essential iproute2 iptables
+          # Install Google Chrome (deb package, not snap)
+          wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | sudo apt-key add -
+          sudo sh -c 'echo "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main" >> /etc/apt/sources.list.d/google-chrome.list'
+          sudo apt-get update
+          sudo apt-get install -y google-chrome-stable
+
+      - name: Install Chrome (stock GH runner, like upstream)
+        if: github.event.inputs.runs_on == 'ubuntu-latest'
+        uses: browser-actions/setup-chrome@v2
+        with:
+          chrome-version: stable
+
+      - name: Install rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          toolchain: ${{ env.RUST_VERSION }}
+
+      - name: Install nightly rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown,x86_64-unknown-linux-gnu
+          toolchain: nightly
+          components: rust-src
+
+      - name: Install wasm-pack
+        # we need 0.14.0+ which supports custom profiles
+        run: cargo install wasm-pack
+
+      - name: Create logs directory
+        run: mkdir -p /tmp/wasm-debug-logs
+
+      # ===================================================================
+      # TLSN HEAD: debug build + browser test (hangs after `proxy: passed`)
+      # ===================================================================
+
+      - name: Checkout tlsnotary/tlsn@${{ github.event.inputs.tlsn_ref }}
+        uses: actions/checkout@v4
+        with:
+          repository: tlsnotary/tlsn
+          ref: ${{ github.event.inputs.tlsn_ref }}
+          path: tlsn-head
+
+      - name: Build harness (debug)
+        working-directory: tlsn-head/crates/harness
+        run: |
+          chmod +x build.sh build.wasm.sh
+          ./build.sh debug
+          echo "=== Debug build done, RUST_LOG=$RUST_LOG ==="
+
+      - name: Setup network
+        working-directory: tlsn-head/crates/harness
+        run: sudo ./bin/runner setup
+
+      - name: List browser tests
+        # Fast, non-hanging: shows inventory order so we know what runs
+        # after `proxy` (expected suspect: `mpc`).
+        working-directory: tlsn-head/crates/harness
+        run: |
+          ./bin/runner --target browser test --list 2>&1 | tee /tmp/wasm-debug-logs/test-list.log
+
+      - name: Run browser tests (debug, teed)
+        # Upstream command, wrapped in `timeout || true` so the hang lands
+        # in the hold/uploads below instead of killing the job at timeout.
+        working-directory: tlsn-head/crates/harness
+        run: |
+          NAME_FLAG=""
+          if [ -n "${{ github.event.inputs.test_name }}" ]; then
+            NAME_FLAG="--name ${{ github.event.inputs.test_name }}"
+          fi
+          echo "=== ./bin/runner --target browser test $NAME_FLAG (RUST_LOG=$RUST_LOG) ==="
+          # shellcheck disable=SC2086
+          timeout 100m ./bin/runner --target browser test $NAME_FLAG 2>&1 | tee /tmp/wasm-debug-logs/wasm-browser-test.log || echo "test step exited (hang timeout or failure), continuing to hold/uploads"
+
+      - name: Cleanup network
+        if: always()
+        run: |
+          cd tlsn-head/crates/harness && sudo ./bin/runner clean || true
+
+      # ===================================================================
+      # HOLD + UPLOADS (never fail: this is a hang-hunt run)
+      # ===================================================================
+
+      - name: Hold for SSH inspection
+        if: always()
+        run: |
+          echo "Test run done (or timed out). Logs in /tmp/wasm-debug-logs/:"
+          ls -la /tmp/wasm-debug-logs/ || true
+          echo "Holding ${{ github.event.inputs.hold_minutes }} min for SSH post-mortem."
+          sleep $(( ${{ github.event.inputs.hold_minutes }} * 60 ))
+          echo "Hold over. Exiting."
+
+      - name: Upload debug logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasm-debug-logs
+          path: /tmp/wasm-debug-logs/
+
+      - name: Cleanup Tailscale
+        if: always()
+        run: |
+          echo "Wasm debug complete. Runner shutting down."
+          tailscale logout || true
