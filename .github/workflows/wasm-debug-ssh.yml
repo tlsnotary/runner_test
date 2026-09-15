@@ -67,6 +67,9 @@ jobs:
     env:
       RUST_LOG: ${{ github.event.inputs.rust_log }}
       RUST_VERSION: 1.95.0
+      # Same as upstream ci.yml: more rayon threads than the default (4)
+      # to prevent a deadlock, c.f. tlsnotary/tlsn#548, privacy-ethereum/mpz#178.
+      RAYON_NUM_THREADS: 32
 
     steps:
       # Tailscale + SSH first so the runner is reachable during the hang
