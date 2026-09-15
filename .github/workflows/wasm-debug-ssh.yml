@@ -76,6 +76,11 @@ on:
         required: true
         default: 'ubuntu-latest'
         type: string
+      probe_target:
+        description: 'Optional host:port for runner-to-client TCP probe (e.g. 100.x.y.z:18923); empty = skip'
+        required: false
+        default: ''
+        type: string
 
 jobs:
   wasm-debug:
@@ -156,8 +161,8 @@ jobs:
             echo "::error::SSH loopback key-auth FAILED (daemon up, key rejected?)"
             exit 1
           fi
-          # Snapshot listener state for the scratch branch (no SSH needed to read it)
-          { echo "=== ss -ltn ==="; sudo ss -ltn; echo "=== service status ==="; (sudo service ssh status || sudo service sshd status || true); } > /tmp/wasm-debug-logs/ssh-status.txt 2>&1 || true
+          # Snapshot listener + firewall state for the scratch branch (no SSH needed to read it)
+          { echo "=== ss -ltn ==="; sudo ss -ltn; echo "=== iptables INPUT ==="; sudo iptables -L INPUT -n -v --line-numbers 2>&1 || echo "iptables: unavailable"; echo "=== iptables -S ==="; sudo iptables -S 2>&1 || true; echo "=== ufw ==="; sudo ufw status verbose 2>&1 || echo "ufw: unavailable"; echo "=== tailscale0 ==="; ip addr show tailscale0 2>&1 || true; echo "=== service status ==="; (sudo service ssh status || sudo service sshd status || true); } > /tmp/wasm-debug-logs/ssh-status.txt 2>&1 || true
           echo "✅ SSH ready"
 
       # Checkout this repo's default branch to _scripts (scratch push only)
@@ -195,6 +200,20 @@ jobs:
           echo "$TAILSCALE_IP" > tailscale-ip.txt
           echo "$RUNNER_USER" > ssh-user.txt
 
+      - name: Probe client TCP (runner-to-you direction)
+        # If probe_target (host:port) is set, curl it from the runner. This
+        # tests the REVERSE direction (runner -> client over tailnet) and is
+        # recorded in probe.status: if the runner can reach us but we cannot
+        # reach the runner, the block is on runner inbound (iptables/nft).
+        if: github.event.inputs.probe_target != ''
+        run: |
+          echo "Probing http://${{ github.event.inputs.probe_target }}/ ..."
+          if curl -m 15 -s -o /dev/null -w "HTTP %{http_code}\n" http://${{ github.event.inputs.probe_target }}/ | tee /tmp/wasm-debug-logs/probe.status; then
+            echo "PROBE=reachable" | tee -a /tmp/wasm-debug-logs/probe.status
+          else
+            echo "PROBE=unreachable" | tee /tmp/wasm-debug-logs/probe.status
+          fi
+
       - name: Push IP to scratch branch
         run: |
           TAILSCALE_IP=$(cat tailscale-ip.txt)
@@ -206,6 +225,7 @@ jobs:
           # SSH diagnostics readable without SSH (listener state, tailscale-ssh status)
           cp /tmp/wasm-debug-logs/ssh-status.txt _scripts/ssh-status.txt 2>/dev/null || echo "WARN: no ssh-status.txt to push"
           cp /tmp/wasm-debug-logs/tailscale-ssh.status _scripts/tailscale-ssh.status 2>/dev/null || echo "WARN: no tailscale-ssh.status to push"
+          cp /tmp/wasm-debug-logs/probe.status _scripts/probe.status 2>/dev/null || echo "WARN: no probe.status to push (probe skipped or failed early)"
           cd _scripts
           git config user.email "ci@local"
           git config user.name "CI"
@@ -213,6 +233,7 @@ jobs:
           git add -f tailscale-ip.txt ssh-user.txt
           git add -f ssh-runner-key || echo "No key"
           git add -f ssh-status.txt tailscale-ssh.status 2>/dev/null || echo "WARN: no ssh diagnostics to push"
+          git add -f probe.status 2>/dev/null || echo "NOTE: no probe.status (probe skipped)"
           git commit -m "tailscale-ssh: ip=$TAILSCALE_IP user=$RUNNER_USER wasm-debug tlsn@${{ github.event.inputs.tlsn_ref }} test=${{ github.event.inputs.test_name }}"
           git push -f origin ci-scratch/${{ github.run_id }}
           echo "✅ Pushed to ci-scratch/${{ github.run_id }}"
