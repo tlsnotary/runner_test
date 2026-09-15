@@ -19,8 +19,17 @@ name: Wasm Test Debug (SSH)
 #   - Tailscale + SSH up front, connection info pushed to
 #     ci-scratch/<run_id> (same pattern as Regression Detection Debug)
 #   - holds after the test run for post-mortem SSH, then uploads logs
-#   - test step is wrapped in `timeout ... || true` so a hang still
-#     reaches the hold/uploads instead of dying at job timeout
+#   - test step is wrapped in `timeout ...` but records its REAL exit code
+#     to /tmp/wasm-debug-logs/test.exitcode (124 = hang/timeout); the final
+#     `Verdict` step fails the job on test failure/hang, so a green job
+#     always means tests passed. (The test step itself stays green on
+#     purpose so we always reach hold/uploads.)
+#   - `Setup SSH` fails loudly unless sshd is actually listening on :22
+#     AND loopback key-auth succeeds; listener state is also pushed to the
+#     scratch branch (ssh-status.txt) so it is diagnosable without SSH.
+#   - Tailscale SSH is enabled best-effort as a second door
+#     (`tailscale ssh <user>@<host>`); status recorded in
+#     tailscale-ssh.status (needs tailnet ACL support, non-blocking).
 #   - Chrome via apt (self-hosted runner) instead of
 #     browser-actions/setup-chrome (GHA-hosted only); Rust versions
 #     track upstream head (stable 1.95.0 + nightly with wasm targets)
@@ -86,18 +95,66 @@ jobs:
         with:
           authkey: ${{ secrets.TAILSCALE_AUTH_KEY }}
 
+      - name: Enable Tailscale SSH (fallback door)
+        run: |
+          # Best-effort second door: `tailscale ssh <user>@<host>` from any
+          # tailnet admin. Needs tailnet ACLs to allow SSH; if not available
+          # the primary openssh-server on port 22 is still the way in.
+          # Outcome is recorded (not masked) in tailscale-ssh.status.
+          set -x
+          mkdir -p /tmp/wasm-debug-logs
+          if sudo tailscale up --authkey="${{ secrets.TAILSCALE_AUTH_KEY }}" --ssh --accept-routes=false --accept-dns=false; then
+            echo "TAILSCALE_SSH=enabled" | tee /tmp/wasm-debug-logs/tailscale-ssh.status
+          else
+            echo "TAILSCALE_SSH=not-enabled (check tailnet ACLs)" | tee /tmp/wasm-debug-logs/tailscale-ssh.status
+          fi
+          tailscale status || true
+
       - name: Setup SSH
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y openssh-server > /dev/null 2>&1
+          # Every sub-step here fails LOUDLY: a green step means sshd is
+          # really listening on :22 and key-auth really works (verified via
+          # loopback). Listener state is snapshotted for the scratch branch.
+          set -x
+          mkdir -p /tmp/wasm-debug-logs
+          sudo apt-get update -qq && sudo apt-get install -y openssh-server
           RUNNER_USER=$(whoami)
           sudo mkdir -p /home/$RUNNER_USER/.ssh
-          sudo bash -c "ssh-keygen -t rsa -N '' -f /home/$RUNNER_USER/.ssh/id_rsa 2>/dev/null || true"
-          sudo bash -c "cat /home/$RUNNER_USER/.ssh/id_rsa.pub >> /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true"
-          sudo chown -R $RUNNER_USER:$RUNNER_USER /home/$RUNNER_USER/.ssh 2>/dev/null || true
-          sudo chmod 700 /home/$RUNNER_USER/.ssh 2>/dev/null || true
-          sudo chmod 600 /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true
-          sudo service ssh restart 2>/dev/null || sudo service sshd restart 2>/dev/null || true
-          sleep 1
+          if [ ! -f /home/$RUNNER_USER/.ssh/id_rsa ]; then
+            sudo -u $RUNNER_USER ssh-keygen -t rsa -b 3072 -N '' -f /home/$RUNNER_USER/.ssh/id_rsa
+          fi
+          sudo -u $RUNNER_USER bash -c "cat ~/.ssh/id_rsa.pub >> ~/.ssh/authorized_keys"
+          sudo chmod 700 /home/$RUNNER_USER/.ssh
+          sudo chmod 600 /home/$RUNNER_USER/.ssh/authorized_keys
+          # Open the firewall for SSH (best-effort: ufw may be absent/inactive)
+          (sudo ufw allow 22/tcp && echo "ufw: allowed 22/tcp") || echo "ufw: skipped (absent or inactive)"
+          # (Re)start the daemon — fail loudly if neither service name works
+          if ! (sudo service ssh restart || sudo service sshd restart); then
+            echo "::error::sshd failed to (re)start (tried 'ssh' and 'sshd')"
+            exit 1
+          fi
+          # Wait until something actually listens on port 22
+          for i in $(seq 1 30); do
+            if sudo ss -ltn | grep -q ':22 '; then
+              echo "✅ sshd listening on :22"
+              break
+            fi
+            sleep 1
+            if [ "$i" = "30" ]; then
+              echo "::error::nothing listening on port 22 after 30s"
+              sudo ss -ltn || true
+              exit 1
+            fi
+          done
+          # Loopback auth self-test with the exact key clients will use
+          if sudo -u $RUNNER_USER ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -i /home/$RUNNER_USER/.ssh/id_rsa $RUNNER_USER@localhost true; then
+            echo "✅ SSH loopback key-auth OK"
+          else
+            echo "::error::SSH loopback key-auth FAILED (daemon up, key rejected?)"
+            exit 1
+          fi
+          # Snapshot listener state for the scratch branch (no SSH needed to read it)
+          { echo "=== ss -ltn ==="; sudo ss -ltn; echo "=== service status ==="; (sudo service ssh status || sudo service sshd status || true); } > /tmp/wasm-debug-logs/ssh-status.txt 2>&1 || true
           echo "✅ SSH ready"
 
       # Checkout this repo's default branch to _scripts (scratch push only)
@@ -116,8 +173,11 @@ jobs:
           echo ""
           echo "🔗 Tailscale IP: $TAILSCALE_IP"
           echo ""
-          echo "📋 SSH Command:"
+          echo "📋 SSH Command (primary, port 22):"
           echo "   ssh -o StrictHostKeyChecking=no $RUNNER_USER@$TAILSCALE_IP"
+          echo ""
+          echo "📋 SSH fallback (Tailscale SSH, needs tailnet ACL; see tailscale-ssh.status):"
+          echo "   tailscale ssh $RUNNER_USER@$(hostname)"
           echo ""
           echo "🧪 tlsnotary/tlsn@${{ github.event.inputs.tlsn_ref }} :: ./bin/runner --target browser test ${{ github.event.inputs.test_name }}"
           echo "   (${{ github.event.inputs.build_mode }} build, RUST_LOG=$RUST_LOG)"
@@ -140,12 +200,16 @@ jobs:
           cp tailscale-ip.txt _scripts/tailscale-ip.txt
           cp ssh-user.txt _scripts/ssh-user.txt
           cp /tmp/ssh-runner-key _scripts/ssh-runner-key 2>/dev/null || true
+          # SSH diagnostics readable without SSH (listener state, tailscale-ssh status)
+          cp /tmp/wasm-debug-logs/ssh-status.txt _scripts/ssh-status.txt 2>/dev/null || echo "WARN: no ssh-status.txt to push"
+          cp /tmp/wasm-debug-logs/tailscale-ssh.status _scripts/tailscale-ssh.status 2>/dev/null || echo "WARN: no tailscale-ssh.status to push"
           cd _scripts
           git config user.email "ci@local"
           git config user.name "CI"
           git checkout -B ci-scratch/${{ github.run_id }}
           git add -f tailscale-ip.txt ssh-user.txt
           git add -f ssh-runner-key || echo "No key"
+          git add -f ssh-status.txt tailscale-ssh.status 2>/dev/null || echo "WARN: no ssh diagnostics to push"
           git commit -m "tailscale-ssh: ip=$TAILSCALE_IP user=$RUNNER_USER wasm-debug tlsn@${{ github.event.inputs.tlsn_ref }} test=${{ github.event.inputs.test_name }}"
           git push -f origin ci-scratch/${{ github.run_id }}
           echo "✅ Pushed to ci-scratch/${{ github.run_id }}"
@@ -224,8 +288,11 @@ jobs:
           ./bin/runner --target browser test --list 2>&1 | tee /tmp/wasm-debug-logs/test-list.log
 
       - name: Run browser tests (debug, teed)
-        # Upstream command, wrapped in `timeout || true` so the hang lands
-        # in the hold/uploads below instead of killing the job at timeout.
+        # Upstream command, wrapped in `timeout` so a hang still reaches the
+        # hold/uploads below instead of dying at job timeout.
+        # The REAL outcome is saved to test.exitcode (124 = hang/timeout) and
+        # enforced by the final `Verdict` step. This step itself always passes
+        # (exit 0) on purpose so we always reach hold/uploads.
         working-directory: tlsn-head/crates/harness
         run: |
           NAME_FLAG=""
@@ -234,12 +301,23 @@ jobs:
           fi
           echo "=== ./bin/runner --target browser test $NAME_FLAG (RUST_LOG=$RUST_LOG) ==="
           # shellcheck disable=SC2086
-          timeout 100m ./bin/runner --target browser test $NAME_FLAG 2>&1 | tee /tmp/wasm-debug-logs/wasm-browser-test.log || echo "test step exited (hang timeout or failure), continuing to hold/uploads"
+          set +e
+          timeout 100m ./bin/runner --target browser test $NAME_FLAG 2>&1 | tee /tmp/wasm-debug-logs/wasm-browser-test.log
+          TEST_RC=${PIPESTATUS[0]}
+          echo "$TEST_RC" > /tmp/wasm-debug-logs/test.exitcode
+          if [ "$TEST_RC" -eq 0 ]; then
+            echo "✅ TEST RESULT: PASS (exit 0)"
+          elif [ "$TEST_RC" -eq 124 ]; then
+            echo "::warning::TEST RESULT: HANG/TIMEOUT (killed by 100m timeout, exit 124)"
+          else
+            echo "::error::TEST RESULT: FAIL (exit $TEST_RC)"
+          fi
+          exit 0
 
       - name: Cleanup network
         if: always()
         run: |
-          cd tlsn-head/crates/harness && sudo ./bin/runner clean || true
+          cd tlsn-head/crates/harness && sudo ./bin/runner clean && echo "✅ network cleanup OK" || echo "::warning::network cleanup FAILED (non-blocking)"
 
       # ===================================================================
       # HOLD + UPLOADS (never fail: this is a hang-hunt run)
@@ -260,6 +338,31 @@ jobs:
         with:
           name: wasm-debug-logs
           path: /tmp/wasm-debug-logs/
+
+      - name: Verdict (fail job if tests failed/hung)
+        # Runs AFTER hold+upload so post-mortem always happens first; this
+        # step translates the recorded test.exitcode into the job conclusion.
+        # Green job ⟺ tests really passed. No test.exitcode ⟺ an earlier
+        # step (build/setup/list) failed before tests ran.
+        if: always()
+        run: |
+          echo "=== /tmp/wasm-debug-logs/ ==="
+          ls -la /tmp/wasm-debug-logs/ || true
+          if [ ! -f /tmp/wasm-debug-logs/test.exitcode ]; then
+            echo "::error::VERDICT: UNKNOWN — test.exitcode missing (earlier step failed before tests ran)"
+            exit 1
+          fi
+          TEST_RC=$(cat /tmp/wasm-debug-logs/test.exitcode)
+          if [ "$TEST_RC" -eq 0 ]; then
+            echo "✅ VERDICT: browser tests PASSED"
+            exit 0
+          elif [ "$TEST_RC" -eq 124 ]; then
+            echo "::error::VERDICT: browser tests HUNG (killed by 100m timeout)"
+            exit 1
+          else
+            echo "::error::VERDICT: browser tests FAILED (exit $TEST_RC)"
+            exit 1
+          fi
 
       - name: Cleanup Tailscale
         if: always()
