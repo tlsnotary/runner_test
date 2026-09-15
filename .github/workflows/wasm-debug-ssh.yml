@@ -49,6 +49,14 @@ on:
         required: true
         default: 'debug'
         type: string
+      build_mode:
+        description: 'Harness build (debug = ./build.sh debug + tracing; release = upstream ./build.sh)'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release
       hold_minutes:
         description: 'Minutes to hold for SSH post-mortem after the test run'
         required: true
@@ -112,7 +120,7 @@ jobs:
           echo "   ssh -o StrictHostKeyChecking=no $RUNNER_USER@$TAILSCALE_IP"
           echo ""
           echo "🧪 tlsnotary/tlsn@${{ github.event.inputs.tlsn_ref }} :: ./bin/runner --target browser test ${{ github.event.inputs.test_name }}"
-          echo "   (DEBUG build, RUST_LOG=$RUST_LOG)"
+          echo "   (${{ github.event.inputs.build_mode }} build, RUST_LOG=$RUST_LOG)"
           echo ""
           echo "🏠 Live logs during the hang:"
           echo "   /tmp/wasm-debug-logs/wasm-browser-test.log"
@@ -193,12 +201,16 @@ jobs:
           ref: ${{ github.event.inputs.tlsn_ref }}
           path: tlsn-head
 
-      - name: Build harness (debug)
+      - name: Build harness (${{ github.event.inputs.build_mode }})
         working-directory: tlsn-head/crates/harness
         run: |
           chmod +x build.sh build.wasm.sh
-          ./build.sh debug
-          echo "=== Debug build done, RUST_LOG=$RUST_LOG ==="
+          if [ "${{ github.event.inputs.build_mode }}" = "release" ]; then
+            ./build.sh
+          else
+            ./build.sh debug
+          fi
+          echo "=== ${{ github.event.inputs.build_mode }} build done, RUST_LOG=$RUST_LOG ==="
 
       - name: Setup network
         working-directory: tlsn-head/crates/harness
