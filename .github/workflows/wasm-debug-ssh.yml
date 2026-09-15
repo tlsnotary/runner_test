@@ -120,9 +120,12 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y openssh-server
           RUNNER_USER=$(whoami)
           sudo mkdir -p /home/$RUNNER_USER/.ssh
-          if [ ! -f /home/$RUNNER_USER/.ssh/id_rsa ]; then
-            sudo -u $RUNNER_USER ssh-keygen -t rsa -b 3072 -N '' -f /home/$RUNNER_USER/.ssh/id_rsa
-          fi
+          # mkdir -p runs as root: hand ownership to the runner user FIRST,
+          # otherwise ssh-keygen as $RUNNER_USER cannot write the key
+          # ("Saving key ... failed: Permission denied").
+          sudo chown -R $RUNNER_USER:$RUNNER_USER /home/$RUNNER_USER/.ssh
+          sudo chmod 700 /home/$RUNNER_USER/.ssh
+          sudo -u $RUNNER_USER ssh-keygen -t rsa -b 3072 -N '' -f /home/$RUNNER_USER/.ssh/id_rsa
           sudo -u $RUNNER_USER bash -c "cat ~/.ssh/id_rsa.pub >> ~/.ssh/authorized_keys"
           sudo chmod 700 /home/$RUNNER_USER/.ssh
           sudo chmod 600 /home/$RUNNER_USER/.ssh/authorized_keys
