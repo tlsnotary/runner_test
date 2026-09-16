@@ -59,12 +59,12 @@ on:
         default: 'debug'
         type: choice
         options:
-          - off
-          - error
-          - warn
-          - info
-          - debug
-          - trace
+          - 'off'
+          - 'error'
+          - 'warn'
+          - 'info'
+          - 'debug'
+          - 'trace'
       build_mode:
         description: 'Harness build (debug = ./build.sh debug + tracing; release = upstream ./build.sh)'
         required: true
