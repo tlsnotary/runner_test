@@ -58,16 +58,6 @@ impl Rpc {
         Self(Inner::Browser { page })
     }
 
-    /// Reloads the page and re-initializes the wasm executor, so each test
-    /// starts from virgin in-page state. No-op for the native target.
-    pub async fn reset_page(&mut self, config: &harness_core::ExecutorConfig) -> anyhow::Result<()> {
-        let Inner::Browser { page } = &mut self.0 else {
-            return Ok(());
-        };
-
-        crate::executor::init_page(page, config).await
-    }
-
     pub async fn get_tests(&mut self) -> io::Result<Result<Vec<String>>> {
         let output = match &mut self.0 {
             Inner::Native { io } => {
