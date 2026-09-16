@@ -54,10 +54,17 @@ on:
         default: ''
         type: string
       rust_log:
-        description: 'RUST_LOG filter: off/error/warn/info/debug/trace (off = untraced, closest to upstream silence)'
+        description: 'RUST_LOG filter (off = untraced, closest to upstream silence)'
         required: true
         default: 'debug'
-        type: string
+        type: choice
+        options:
+          - 'off'
+          - 'error'
+          - 'warn'
+          - 'info'
+          - 'debug'
+          - 'trace'
       build_mode:
         description: 'Harness build (debug = ./build.sh debug + tracing; release = upstream ./build.sh)'
         required: true
