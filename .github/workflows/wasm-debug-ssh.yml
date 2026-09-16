@@ -106,7 +106,7 @@ on:
         type: choice
         options:
           - 'none'
-          - 'reload-per-test'
+          - 'fresh-page-per-test'
 
 jobs:
   wasm-debug:
@@ -328,7 +328,7 @@ jobs:
         run: |
           set -x
           case "${{ github.event.inputs.harness_patch }}" in
-            reload-per-test)
+            fresh-page-per-test)
               for f in executor.rs rpc.rs; do
                 SRC="_scripts/crates/harness/runner/src/$f"
                 DST="tlsn-head/crates/harness/runner/src/$f"
