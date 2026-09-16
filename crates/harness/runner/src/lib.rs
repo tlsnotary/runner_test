@@ -257,6 +257,8 @@ pub async fn main() -> Result<()> {
             let mut failed = 0;
             let mut failed_tests = Vec::new();
             for name in tests {
+                // Level-independent breadcrumb (eprintln bypasses RUST_LOG filtering).
+                eprintln!("[breadcrumb] test start: {name}");
                 let (output_p, output_v) = tokio::try_join!(
                     runner.exec_p.test(TestCmd {
                         name: name.clone(),

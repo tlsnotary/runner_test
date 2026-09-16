@@ -73,6 +73,14 @@ on:
         options:
           - debug
           - release
+      wasm_opt:
+        description: 'Run wasm-opt on the wasm bundle (false = skip it: faster build, closer-to-source semantics)'
+        required: true
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
       hold_minutes:
         description: 'Minutes to hold for SSH post-mortem after the test run'
         required: true
@@ -322,12 +330,25 @@ jobs:
 
       - name: Apply local harness patch (optional)
         # Overlays this repo's vendored harness files onto the upstream
-        # checkout, so CI can test local harness experiments (e.g. virgin
-        # page per test) against tlsn head. Fails loudly on layout drift.
-        if: github.event.inputs.harness_patch != 'none'
+        # checkout, so CI can test local harness experiments against tlsn
+        # head. Build scripts ride along whenever a patch or wasm_opt=false
+        # needs the local flag support (--no-opt); Rust sources only for a
+        # named patch. Fails loudly on layout drift. Pure upstream when
+        # patch=none and wasm_opt=true (step skipped entirely).
+        if: github.event.inputs.harness_patch != 'none' || github.event.inputs.wasm_opt != 'true'
         run: |
           set -x
+          for f in build.sh build.wasm.sh; do
+            SRC="_scripts/crates/harness/$f"
+            DST="tlsn-head/crates/harness/$f"
+            test -f "$SRC" || { echo "::error::patch source missing: $SRC"; exit 1; }
+            test -f "$DST" || { echo "::error::patch target missing: $DST (tlsn layout drifted?)"; exit 1; }
+            cp "$SRC" "$DST" && echo "patched $DST"
+          done
           case "${{ github.event.inputs.harness_patch }}" in
+            none)
+              echo "no Rust overlay (build scripts only, for --no-opt support)"
+              ;;
             fresh-browser-per-test)
               for f in executor.rs rpc.rs; do
                 SRC="_scripts/crates/harness/runner/src/$f"
@@ -345,12 +366,17 @@ jobs:
         working-directory: tlsn-head/crates/harness
         run: |
           chmod +x build.sh build.wasm.sh
-          if [ "${{ github.event.inputs.build_mode }}" = "release" ]; then
-            ./build.sh
-          else
-            ./build.sh debug
+          MODE=""
+          if [ "${{ github.event.inputs.build_mode }}" = "debug" ]; then
+            MODE="debug"
           fi
-          echo "=== ${{ github.event.inputs.build_mode }} build done, RUST_LOG=$RUST_LOG ==="
+          OPT=""
+          if [ "${{ github.event.inputs.wasm_opt }}" != "true" ]; then
+            OPT="--no-opt"
+          fi
+          # shellcheck disable=SC2086
+          ./build.sh $MODE $OPT
+          echo "=== ${{ github.event.inputs.build_mode }} build done (wasm_opt=${{ github.event.inputs.wasm_opt }}), RUST_LOG=$RUST_LOG ==="
 
       - name: Setup network
         working-directory: tlsn-head/crates/harness

@@ -68,7 +68,10 @@ mod native {
                 }
                 IoMode::Server => {
                     let listener = TcpListener::bind(self.config.proto_1).await?;
+                    // Level-independent breadcrumb (native only).
+                    eprintln!("[breadcrumb] verifier proto bound, awaiting accept");
                     let (io, _) = listener.accept().await?;
+                    eprintln!("[breadcrumb] verifier proto accepted");
                     io.set_nodelay(true).unwrap();
                     Ok(io.compat())
                 }

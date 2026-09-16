@@ -31,6 +31,10 @@ impl Executor {
     }
 
     pub async fn process(&self, cmd: Cmd) -> Result<CmdOutput> {
+        // Level-independent breadcrumb. On wasm32 eprintln goes nowhere
+        // visible, but it is harmless; on native it always shows.
+        #[cfg(not(target_arch = "wasm32"))]
+        eprintln!("[breadcrumb] executor got: {cmd:?}");
         match cmd {
             Cmd::GetTests => Ok(CmdOutput::GetTests(test::collect_tests())),
             Cmd::Test(TestCmd { name, role }) => {

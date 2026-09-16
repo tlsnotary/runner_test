@@ -105,7 +105,9 @@ impl Rpc {
 }
 
 async fn browser_cmd(page: &Page, cmd: Cmd) -> io::Result<Result<CmdOutput>> {
-    page.evaluate(format!(
+    // Level-independent breadcrumb (eprintln bypasses RUST_LOG filtering).
+    eprintln!("[breadcrumb] -> page: {cmd:?}");
+    let value = page.evaluate(format!(
         r#"
             (async () => {{
                 return await window.executor.call(JSON.parse('{cmd}'));
@@ -114,7 +116,9 @@ async fn browser_cmd(page: &Page, cmd: Cmd) -> io::Result<Result<CmdOutput>> {
         cmd = serde_json::to_string(&cmd).unwrap()
     ))
     .await
-    .map_err(io::Error::other)?
-    .into_value()
-    .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+    .map_err(io::Error::other)?;
+    eprintln!("[breadcrumb] <- page: responded");
+    value
+        .into_value()
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
