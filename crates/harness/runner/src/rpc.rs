@@ -4,11 +4,7 @@ use std::{
     time::Duration,
 };
 
-use chromiumoxide::{
-    Page,
-    cdp::browser_protocol::page::CloseParams,
-    Browser,
-};
+use chromiumoxide::Page;
 use serio::{SinkExt, stream::IoStreamExt};
 use tokio::net::TcpStream;
 
@@ -60,33 +56,6 @@ impl Rpc {
 
     pub fn new_browser(page: Page) -> Self {
         Self(Inner::Browser { page })
-    }
-
-    /// Gives the test a brand-new page: creates it, initializes the wasm
-    /// executor inside, then closes the previous page. Each test therefore
-    /// runs in a virgin page instead of inheriting the previous test's
-    /// JS/wasm state. No-op for the native target.
-    pub async fn reset_page(
-        &mut self,
-        browser: Option<&Browser>,
-        config: &harness_core::ExecutorConfig,
-    ) -> anyhow::Result<()> {
-        let (Some(browser), Inner::Browser { page }) = (browser, &mut self.0) else {
-            return Ok(());
-        };
-
-        let (wasm_addr, wasm_port) = config.network().wasm;
-        let new_page = browser
-            .new_page(&format!("http://{wasm_addr}:{wasm_port}/index.html"))
-            .await?;
-
-        crate::executor::init_page(&new_page, config).await?;
-
-        // CloseParams borrows; the old handle is dropped by replacement below.
-        page.execute(CloseParams::default()).await?;
-        *page = new_page;
-
-        Ok(())
     }
 
     pub async fn get_tests(&mut self) -> io::Result<Result<Vec<String>>> {

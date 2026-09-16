@@ -168,7 +168,8 @@ impl Executor {
                 args.extend([
                     "--no-sandbox".into(),
                     format!("--user-data-dir={tmp}"),
-                    "--allowed-ips=10.250.0.1".into(),
+                    // Dynamic so custom --subnet setups keep CDP access.
+                    format!("--allowed-ips={}", self.config.network().host),
                 ]);
 
                 let process = duct::cmd("sudo", &args);
@@ -282,20 +283,23 @@ impl Executor {
     }
 
     pub async fn test(&mut self, test: TestCmd) -> Result<TestOutput> {
+        // Fresh browser per test (browser target only): shut the whole
+        // browser down and start a new one, so no browser-side state
+        // (socket pool, workers, profile) leaks across tests.
+        // No-op for the native target.
+        if self.target == Target::Browser {
+            self.shutdown().await?;
+            self.start().await?;
+        }
+
         let State::Started {
             process,
             rpc,
-            browser,
             ..
         } = &mut self.state
         else {
             return Err(anyhow!("executor not started"));
         };
-
-        // Fresh page per test (browser target only): a brand-new page +
-        // re-initialized executor, so no JS/wasm leftovers leak across tests.
-        // No-op for the native target.
-        rpc.reset_page(browser.as_ref(), &self.config).await?;
 
         let output: Result<TestOutput> = match rpc.test(test).await {
             Ok(res) => res.map_err(From::from),
