@@ -232,6 +232,9 @@ impl Executor {
 
                 #[cfg(feature = "debug")]
                 async fn register_listeners(page: Page) -> Result<impl Future<Output = ()>> {
+                    // NOTE: console forwarding is deliberately eprintln, not
+                    // tracing events, so it stays visible at any RUST_LOG
+                    // level (vital for hangs that only reproduce untraced).
                     let mut logs = page.event_listener::<EventEntryAdded>().await?.fuse();
                     let mut exceptions =
                         page.event_listener::<EventExceptionThrown>().await?.fuse();
@@ -242,17 +245,17 @@ impl Executor {
                                 let entry = &event.entry;
                                 match entry.level {
                                     LogEntryLevel::Error => {
-                                        error!("{:?}", entry);
+                                        eprintln!("[browser] ERROR: {:?}", entry);
                                     }
                                     _ => {
-                                        debug!("{:?}: {}", entry.timestamp, entry.text);
+                                        eprintln!("[browser] {:?}: {}", entry.timestamp, entry.text);
                                     }
                                 }
                             }
                         },
                         async move {
                             while let Some(event) = exceptions.next().await {
-                                error!("{:?}", event);
+                                eprintln!("[browser] EXCEPTION: {:?}", event);
                             }
                         },
                     )

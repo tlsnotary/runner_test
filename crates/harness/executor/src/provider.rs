@@ -86,9 +86,17 @@ mod wasm {
     use crate::io::Io;
     use anyhow::{Result, anyhow};
     use std::time::Duration;
+    use wasm_bindgen::prelude::*;
 
     const CHECK_WS_OPEN_DELAY_MS: usize = 50;
     const MAX_RETRIES: usize = 50;
+
+    #[wasm_bindgen]
+    extern "C" {
+        // Direct console binding (NOT tracing): visible at any RUST_LOG.
+        #[wasm_bindgen(js_namespace = console)]
+        fn log(s: &str);
+    }
 
     impl IoProvider {
         /// Provides a connection to the server.
@@ -100,7 +108,9 @@ mod wasm {
                 &self.config.app.0,
                 self.config.app.1,
             );
+            log(&format!("[wmark] server dial: {url}"));
             let (_, io) = ws_stream_wasm::WsMeta::connect(url, None).await?;
+            log("[wmark] server open");
 
             Ok(io.into_io())
         }
@@ -114,6 +124,7 @@ mod wasm {
                 &self.config.proto_1.0,
                 self.config.proto_1.1,
             );
+            log(&format!("[wmark] proto dial: {url}"));
             let mut retries = 0;
 
             let io = loop {
@@ -130,12 +141,15 @@ mod wasm {
                     break io;
                 }
 
+                log("[wmark] proto not open, retrying");
                 retries += 1;
                 if retries > MAX_RETRIES {
+                    log("[wmark] proto accept timeout");
                     return Err(anyhow!("verifier did not accept connection"));
                 }
             };
 
+            log("[wmark] proto open");
             Ok(io.into_io())
         }
     }
