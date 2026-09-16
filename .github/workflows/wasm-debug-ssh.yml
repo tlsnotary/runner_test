@@ -72,10 +72,21 @@ on:
         default: '90'
         type: string
       runs_on:
-        description: 'Runner label (ubuntu-latest reproduces the stock GH hang env; self-hosted-ghr for the local runner)'
+        description: 'Runner label (used only when runner_size=any; ubuntu-latest reproduces the stock GH hang env)'
         required: true
         default: 'ubuntu-latest'
         type: string
+      runner_size:
+        description: 'Self-hosted size (any = use runs_on input; s/m/l/xl = [self-hosted-ghr, size-<v>-x64])'
+        required: true
+        default: 'any'
+        type: choice
+        options:
+          - 'any'
+          - 's'
+          - 'm'
+          - 'l'
+          - 'xl'
       probe_target:
         description: 'Optional host:port for runner-to-client TCP probe (e.g. 100.x.y.z:18923); empty = skip'
         required: false
@@ -84,7 +95,9 @@ on:
 
 jobs:
   wasm-debug:
-    runs-on: [self-hosted-ghr, size-xxl-x64] # TEMP: probe size-xxl-x64 (revert after)
+    # runner_size != any wins and expands to [self-hosted-ghr, size-<v>-x64];
+    # otherwise the runs_on input is used verbatim.
+    runs-on: ${{ github.event.inputs.runner_size != 'any' && fromJSON(format('["self-hosted-ghr", "size-{0}-x64"]', github.event.inputs.runner_size)) || github.event.inputs.runs_on }}
     timeout-minutes: 300
     env:
       RUST_LOG: ${{ github.event.inputs.rust_log }}
@@ -239,10 +252,13 @@ jobs:
           echo "✅ Pushed to ci-scratch/${{ github.run_id }}"
 
       # Setup phase - mirrors upstream ci.yml wasm job.
-      # Stock GH runner (ubuntu-latest): use browser-actions/setup-chrome
-      # exactly like upstream. Self-hosted: Chrome via apt (no snap).
+      # Gated on the REAL environment (RUNNER_ENVIRONMENT), not the
+      # runs_on/runner_size inputs, so size-pinned self-hosted runs also
+      # take the apt path. Stock GH runner (ubuntu-latest): use
+      # browser-actions/setup-chrome exactly like upstream.
+      # Self-hosted: Chrome via apt (no snap).
       - name: Install build dependencies (self-hosted)
-        if: github.event.inputs.runs_on != 'ubuntu-latest'
+        if: env.RUNNER_ENVIRONMENT != 'github-hosted'
         run: |
           sudo apt-get update
           sudo apt-get install -y wget gnupg clang build-essential iproute2 iptables
@@ -253,7 +269,7 @@ jobs:
           sudo apt-get install -y google-chrome-stable
 
       - name: Install Chrome (stock GH runner, like upstream)
-        if: github.event.inputs.runs_on == 'ubuntu-latest'
+        if: env.RUNNER_ENVIRONMENT == 'github-hosted'
         uses: browser-actions/setup-chrome@v2
         with:
           chrome-version: stable
