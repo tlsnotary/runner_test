@@ -99,6 +99,14 @@ on:
         required: false
         default: ''
         type: string
+      harness_patch:
+        description: 'Local harness patch over tlsn-head (none = upstream code)'
+        required: true
+        default: 'none'
+        type: choice
+        options:
+          - 'none'
+          - 'reload-per-test'
 
 jobs:
   wasm-debug:
@@ -208,7 +216,7 @@ jobs:
           echo "   tailscale ssh $RUNNER_USER@$(hostname)"
           echo ""
           echo "🧪 tlsnotary/tlsn@${{ github.event.inputs.tlsn_ref }} :: ./bin/runner --target browser test ${{ github.event.inputs.test_name }}"
-          echo "   (${{ github.event.inputs.build_mode }} build, RUST_LOG=$RUST_LOG)"
+          echo "   (${{ github.event.inputs.build_mode }} build, RUST_LOG=$RUST_LOG, patch=${{ github.event.inputs.harness_patch }})"
           echo ""
           echo "🏠 Live logs during the hang:"
           echo "   /tmp/wasm-debug-logs/wasm-browser-test.log"
@@ -311,6 +319,27 @@ jobs:
           repository: tlsnotary/tlsn
           ref: ${{ github.event.inputs.tlsn_ref }}
           path: tlsn-head
+
+      - name: Apply local harness patch (optional)
+        # Overlays this repo's vendored harness files onto the upstream
+        # checkout, so CI can test local harness experiments (e.g. virgin
+        # page per test) against tlsn head. Fails loudly on layout drift.
+        if: github.event.inputs.harness_patch != 'none'
+        run: |
+          set -x
+          case "${{ github.event.inputs.harness_patch }}" in
+            reload-per-test)
+              for f in executor.rs rpc.rs; do
+                SRC="_scripts/crates/harness/runner/src/$f"
+                DST="tlsn-head/crates/harness/runner/src/$f"
+                test -f "$SRC" || { echo "::error::patch source missing: $SRC"; exit 1; }
+                test -f "$DST" || { echo "::error::patch target missing: $DST (tlsn layout drifted?)"; exit 1; }
+                cp "$SRC" "$DST" && echo "patched $DST"
+              done
+              ;;
+            *) echo "::error::unknown harness_patch: ${{ github.event.inputs.harness_patch }}"; exit 1 ;;
+          esac
+          git -C tlsn-head diff --stat || true
 
       - name: Build harness (${{ github.event.inputs.build_mode }})
         working-directory: tlsn-head/crates/harness
