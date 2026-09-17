@@ -31,10 +31,14 @@ impl Executor {
     }
 
     pub async fn process(&self, cmd: Cmd) -> Result<CmdOutput> {
-        // Level-independent breadcrumb. On wasm32 eprintln goes nowhere
-        // visible, but it is harmless; on native it always shows.
+        // Level-independent breadcrumb, part of the "rpc" toggle group
+        // (see harness_core::network::BreadcrumbGroups). On wasm32
+        // eprintln goes nowhere visible, but it is harmless; on native
+        // it always shows when the group is enabled.
         #[cfg(not(target_arch = "wasm32"))]
-        eprintln!("[breadcrumb] executor got: {cmd:?}");
+        if self.config.network().breadcrumbs.rpc {
+            eprintln!("[breadcrumb] executor got: {cmd:?}");
+        }
         match cmd {
             Cmd::GetTests => Ok(CmdOutput::GetTests(test::collect_tests())),
             Cmd::Test(TestCmd { name, role }) => {

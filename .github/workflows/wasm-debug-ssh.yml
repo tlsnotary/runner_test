@@ -118,6 +118,19 @@ on:
           - 'marks-sparse'
           - 'fresh-page-per-test'
           - 'fresh-browser-per-test'
+      breadcrumb_groups:
+        description: >-
+          Comma-separated hang-hunt breadcrumb groups to print (needs
+          harness_patch=instrumented-only, fresh-page-per-test, or
+          fresh-browser-per-test; ignored otherwise). rpc = host<->page RPC
+          roundtrip + in-process command dispatch. verifier = native
+          verifier accept-side (proto bind/accept, mpc-commit accept).
+          wasm = wasm prover dial-side (server/proto websocket dials).
+          Empty = no breadcrumbs, same as byte-stock even with a patch
+          applied.
+        required: false
+        default: ''
+        type: string
 
 jobs:
   wasm-debug:
@@ -131,6 +144,12 @@ jobs:
       # Same as upstream ci.yml: more rayon threads than the default (4)
       # to prevent a deadlock, c.f. tlsnotary/tlsn#548, privacy-ethereum/mpz#178.
       RAYON_NUM_THREADS: 32
+      # Read by harness_core::network::BreadcrumbGroups::from_env() on the
+      # host and threaded via NetworkConfig (CONFIG env var for native,
+      # page.evaluate JSON for wasm) into every process. Only takes effect
+      # when harness_patch pulls in the gated instrumentation files
+      # (instrumented-only, fresh-page-per-test, fresh-browser-per-test).
+      HARNESS_BREADCRUMBS: ${{ github.event.inputs.breadcrumb_groups }}
 
     steps:
       # Tailscale + SSH first so the runner is reachable during the hang
@@ -364,7 +383,7 @@ jobs:
                 test -f "$DST" || { echo "::error::patch target missing: $DST (tlsn layout drifted?)"; exit 1; }
                 cp "$SRC" "$DST" && echo "patched $DST"
               done
-              for f in executor/src/lib.rs executor/src/provider.rs executor/test_plugins/basic.rs; do
+              for f in core/src/network.rs executor/src/lib.rs executor/src/provider.rs executor/test_plugins/basic.rs; do
                 SRC="_scripts/crates/harness/$f"
                 DST="tlsn-head/crates/harness/$f"
                 test -f "$SRC" || { echo "::error::patch source missing: $SRC"; exit 1; }
@@ -404,7 +423,7 @@ jobs:
                 test -f "$DST" || { echo "::error::patch target missing: $DST (tlsn layout drifted?)"; exit 1; }
                 cp "$SRC" "$DST" && echo "patched $DST"
               done
-              for f in executor/src/lib.rs executor/src/provider.rs executor/test_plugins/basic.rs; do
+              for f in core/src/network.rs executor/src/lib.rs executor/src/provider.rs executor/test_plugins/basic.rs; do
                 SRC="_scripts/crates/harness/$f"
                 DST="tlsn-head/crates/harness/$f"
                 test -f "$SRC" || { echo "::error::patch source missing: $SRC"; exit 1; }
@@ -429,7 +448,7 @@ jobs:
               DST="tlsn-head/crates/harness/runner/src/executor.rs"
               test -f "$SRC" || { echo "::error::patch source missing: $SRC"; exit 1; }
               cp "$SRC" "$DST" && echo "patched $DST (browser cycle)"
-              for f in executor/src/lib.rs executor/src/provider.rs executor/test_plugins/basic.rs; do
+              for f in core/src/network.rs executor/src/lib.rs executor/src/provider.rs executor/test_plugins/basic.rs; do
                 SRC="_scripts/crates/harness/$f"
                 DST="tlsn-head/crates/harness/$f"
                 test -f "$SRC" || { echo "::error::patch source missing: $SRC"; exit 1; }

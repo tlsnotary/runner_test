@@ -2,7 +2,10 @@
 
 use std::net::Ipv4Addr;
 
-use harness_core::{IoMode, network::NetworkConfig};
+use harness_core::{
+    IoMode,
+    network::{BreadcrumbGroups, NetworkConfig},
+};
 
 const MAX_RETRIES: usize = 50;
 const RETRY_DELAY_MS: usize = 50;
@@ -19,6 +22,14 @@ impl IoProvider {
             mode,
             config: network_config,
         }
+    }
+
+    /// Which hang-hunt breadcrumb groups are active (see
+    /// `harness_core::network::BreadcrumbGroups`). Exposed so
+    /// test plugins (e.g. `test_plugins/basic.rs`) can gate their own
+    /// level-independent prints consistently with this module's.
+    pub(crate) fn breadcrumbs(&self) -> BreadcrumbGroups {
+        self.config.breadcrumbs
     }
 }
 
@@ -68,10 +79,15 @@ mod native {
                 }
                 IoMode::Server => {
                     let listener = TcpListener::bind(self.config.proto_1).await?;
-                    // Level-independent breadcrumb (native only).
-                    eprintln!("[breadcrumb] verifier proto bound, awaiting accept");
+                    // Level-independent breadcrumb (native only), "verifier" group.
+                    let group_verifier = self.breadcrumbs().verifier;
+                    if group_verifier {
+                        eprintln!("[breadcrumb] verifier proto bound, awaiting accept");
+                    }
                     let (io, _) = listener.accept().await?;
-                    eprintln!("[breadcrumb] verifier proto accepted");
+                    if group_verifier {
+                        eprintln!("[breadcrumb] verifier proto accepted");
+                    }
                     io.set_nodelay(true).unwrap();
                     Ok(io.compat())
                 }
@@ -101,6 +117,7 @@ mod wasm {
     impl IoProvider {
         /// Provides a connection to the server.
         pub async fn provide_server_io(&self) -> Result<impl Io> {
+            let group_wasm = self.breadcrumbs().wasm;
             let url = format!(
                 "ws://{}:{}/tcp?addr={}%3A{}",
                 &self.config.app_proxy.0,
@@ -108,15 +125,20 @@ mod wasm {
                 &self.config.app.0,
                 self.config.app.1,
             );
-            log(&format!("[wmark] server dial: {url}"));
+            if group_wasm {
+                log(&format!("[wmark] server dial: {url}"));
+            }
             let (_, io) = ws_stream_wasm::WsMeta::connect(url, None).await?;
-            log("[wmark] server open");
+            if group_wasm {
+                log("[wmark] server open");
+            }
 
             Ok(io.into_io())
         }
 
         /// Provides a connection to the verifier.
         pub async fn provide_proto_io(&self) -> Result<impl Io> {
+            let group_wasm = self.breadcrumbs().wasm;
             let url = format!(
                 "ws://{}:{}/tcp?addr={}%3A{}",
                 &self.config.proto_proxy.0,
@@ -124,7 +146,9 @@ mod wasm {
                 &self.config.proto_1.0,
                 self.config.proto_1.1,
             );
-            log(&format!("[wmark] proto dial: {url}"));
+            if group_wasm {
+                log(&format!("[wmark] proto dial: {url}"));
+            }
             let mut retries = 0;
 
             let io = loop {
@@ -141,15 +165,21 @@ mod wasm {
                     break io;
                 }
 
-                log("[wmark] proto not open, retrying");
+                if group_wasm {
+                    log("[wmark] proto not open, retrying");
+                }
                 retries += 1;
                 if retries > MAX_RETRIES {
-                    log("[wmark] proto accept timeout");
+                    if group_wasm {
+                        log("[wmark] proto accept timeout");
+                    }
                     return Err(anyhow!("verifier did not accept connection"));
                 }
             };
 
-            log("[wmark] proto open");
+            if group_wasm {
+                log("[wmark] proto open");
+            }
             Ok(io.into_io())
         }
     }

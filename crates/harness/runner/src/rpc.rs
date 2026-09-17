@@ -139,7 +139,13 @@ impl Rpc {
 
 async fn browser_cmd(page: &Page, cmd: Cmd) -> io::Result<Result<CmdOutput>> {
     // Level-independent breadcrumb (eprintln bypasses RUST_LOG filtering).
-    eprintln!("[breadcrumb] -> page: {cmd:?}");
+    // Host-side only (rpc.rs never compiles for wasm), so it's fine to
+    // read the toggle straight from the env var here rather than routing
+    // it through ExecutorConfig like the native/wasm groups below.
+    let group_rpc = harness_core::network::BreadcrumbGroups::from_env().rpc;
+    if group_rpc {
+        eprintln!("[breadcrumb] -> page: {cmd:?}");
+    }
     let value = page.evaluate(format!(
         r#"
             (async () => {{
@@ -150,7 +156,9 @@ async fn browser_cmd(page: &Page, cmd: Cmd) -> io::Result<Result<CmdOutput>> {
     ))
     .await
     .map_err(io::Error::other)?;
-    eprintln!("[breadcrumb] <- page: responded");
+    if group_rpc {
+        eprintln!("[breadcrumb] <- page: responded");
+    }
     value
         .into_value()
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
