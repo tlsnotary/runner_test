@@ -4,7 +4,10 @@ use std::{
     time::Duration,
 };
 
-use chromiumoxide::Page;
+use chromiumoxide::{
+    Browser, Page,
+    cdp::browser_protocol::page::CloseParams,
+};
 use serio::{SinkExt, stream::IoStreamExt};
 use tokio::net::TcpStream;
 
@@ -88,8 +91,7 @@ impl Rpc {
         })
     }
 
-    pub async fn bench(&mut self, bench: BenchCmd) -> io::Result<Result<BenchOutput>> {
-        let output = match &mut self.0 {
+    pub async fn bench(&mut self, bench: BenchCmd) -> io::Result<Result<BenchOutput>> {        let output = match &mut self.0 {
             Inner::Native { io } => {
                 io.send(Cmd::Bench(bench)).await?;
                 io.expect_next::<Result<CmdOutput>>().await?
@@ -101,6 +103,37 @@ impl Rpc {
             Ok(output) => output.try_into_bench().map_err(RpcError::from),
             Err(e) => Err(e),
         })
+    }
+
+    /// Fresh page per test (browser target only): open a brand-new page,
+    /// (re-)initialize the wasm executor in it, then close the old page.
+    /// No-op for native (returns Ok without touching anything).
+    /// (Only called by the fresh-page-per-test cycle; kept compiled for
+    /// the fresh-browser variant too so both share this file.)
+    #[allow(dead_code)]
+    pub async fn reset_page(
+        &mut self,
+        browser: Option<&Browser>,
+        config: &harness_core::ExecutorConfig,
+    ) -> anyhow::Result<()> {
+        let (Some(browser), Inner::Browser { page }) = (browser, &mut self.0) else {
+            return Ok(());
+        };
+
+        let (wasm_addr, wasm_port) = config.network().wasm;
+        eprintln!("[breadcrumb] new page per test: opening");
+        let new_page = browser
+            .new_page(&format!("http://{wasm_addr}:{wasm_port}/index.html"))
+            .await?;
+
+        crate::executor::init_page(&new_page, config).await?;
+        eprintln!("[breadcrumb] new page per test: initialized, closing old");
+
+        // CloseParams borrows; the old handle is dropped by replacement below.
+        page.execute(CloseParams::default()).await?;
+        *page = new_page;
+
+        Ok(())
     }
 }
 

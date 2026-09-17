@@ -286,23 +286,22 @@ impl Executor {
     }
 
     pub async fn test(&mut self, test: TestCmd) -> Result<TestOutput> {
-        // Fresh browser per test (browser target only): shut the whole
-        // browser down and start a new one, so no browser-side state
-        // (socket pool, workers, profile) leaks across tests.
-        // No-op for the native target.
-        if self.target == Target::Browser {
-            self.shutdown().await?;
-            self.start().await?;
-        }
-
+        // Fresh page per test (browser target only): a brand-new page +
+        // re-initialized executor, so no JS/wasm leftovers leak across tests.
+        // No-op for the native target. (Deliberately page-level, NOT a full
+        // browser restart: the restart cycle wedged 7/7 runs at sdk_core
+        // with `Failed to open a new tab` / silent stalls.)
         let State::Started {
             process,
             rpc,
+            browser,
             ..
         } = &mut self.state
         else {
             return Err(anyhow!("executor not started"));
         };
+
+        rpc.reset_page(browser.as_ref(), &self.config).await?;
 
         let output: Result<TestOutput> = match rpc.test(test).await {
             Ok(res) => res.map_err(From::from),

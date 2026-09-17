@@ -114,6 +114,7 @@ on:
         type: choice
         options:
           - 'none'
+          - 'fresh-page-per-test'
           - 'fresh-browser-per-test'
 
 jobs:
@@ -349,6 +350,26 @@ jobs:
             none)
               echo "no Rust overlay (build scripts only, for --no-opt support)"
               ;;
+            fresh-page-per-test)
+              # Fresh-page isolation + level-independent breadcrumbs.
+              # crates/ carries the page-cycle test(); shared instrumented
+              # files (rpc breadcrumbs + reset_page, lib, provider,
+              # basic.rs, build scripts) ride along for both variants.
+              for f in runner/src/executor.rs runner/src/rpc.rs; do
+                SRC="_scripts/crates/harness/$f"
+                DST="tlsn-head/crates/harness/$f"
+                test -f "$SRC" || { echo "::error::patch source missing: $SRC"; exit 1; }
+                test -f "$DST" || { echo "::error::patch target missing: $DST (tlsn layout drifted?)"; exit 1; }
+                cp "$SRC" "$DST" && echo "patched $DST"
+              done
+              for f in executor/src/lib.rs executor/src/provider.rs executor/test_plugins/basic.rs; do
+                SRC="_scripts/crates/harness/$f"
+                DST="tlsn-head/crates/harness/$f"
+                test -f "$SRC" || { echo "::error::patch source missing: $SRC"; exit 1; }
+                test -f "$DST" || { echo "::error::patch target missing: $DST (tlsn layout drifted?)"; exit 1; }
+                cp "$SRC" "$DST" && echo "patched $DST"
+              done
+              ;;
             fresh-browser-per-test)
               # Fresh-browser isolation + level-independent breadcrumbs.
               # Runner files (native driver) and executor files (native
@@ -360,6 +381,12 @@ jobs:
                 test -f "$DST" || { echo "::error::patch target missing: $DST (tlsn layout drifted?)"; exit 1; }
                 cp "$SRC" "$DST" && echo "patched $DST"
               done
+              # The browser-cycle test() lives in patches/ (crates/ carries
+              # the page-cycle version shared with fresh-page-per-test).
+              SRC="_scripts/patches/fresh-browser-per-test/runner/src/executor.rs"
+              DST="tlsn-head/crates/harness/runner/src/executor.rs"
+              test -f "$SRC" || { echo "::error::patch source missing: $SRC"; exit 1; }
+              cp "$SRC" "$DST" && echo "patched $DST (browser cycle)"
               for f in executor/src/lib.rs executor/src/provider.rs executor/test_plugins/basic.rs; do
                 SRC="_scripts/crates/harness/$f"
                 DST="tlsn-head/crates/harness/$f"
