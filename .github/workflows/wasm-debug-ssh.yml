@@ -350,9 +350,19 @@ jobs:
               echo "no Rust overlay (build scripts only, for --no-opt support)"
               ;;
             fresh-browser-per-test)
-              for f in executor.rs rpc.rs; do
-                SRC="_scripts/crates/harness/runner/src/$f"
-                DST="tlsn-head/crates/harness/runner/src/$f"
+              # Fresh-browser isolation + level-independent breadcrumbs.
+              # Runner files (native driver) and executor files (native
+              # verifier AND wasm bundle: markers ride into both builds).
+              for f in runner/src/executor.rs runner/src/rpc.rs; do
+                SRC="_scripts/crates/harness/$f"
+                DST="tlsn-head/crates/harness/$f"
+                test -f "$SRC" || { echo "::error::patch source missing: $SRC"; exit 1; }
+                test -f "$DST" || { echo "::error::patch target missing: $DST (tlsn layout drifted?)"; exit 1; }
+                cp "$SRC" "$DST" && echo "patched $DST"
+              done
+              for f in executor/src/lib.rs executor/src/provider.rs executor/test_plugins/basic.rs; do
+                SRC="_scripts/crates/harness/$f"
+                DST="tlsn-head/crates/harness/$f"
                 test -f "$SRC" || { echo "::error::patch source missing: $SRC"; exit 1; }
                 test -f "$DST" || { echo "::error::patch target missing: $DST (tlsn layout drifted?)"; exit 1; }
                 cp "$SRC" "$DST" && echo "patched $DST"
