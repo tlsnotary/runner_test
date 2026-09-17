@@ -1,0 +1,208 @@
+name: TLSN PR Mirror (Debug SSH)
+
+# Faithful mirror of tlsnotary/tlsn's own `wasm` job from .github/workflows/ci.yml
+# (the "Build and Test wasm" job), run against a given ref (default: the
+# fix/mpc-first-wedge-workaround branch / PR #1183) on our self-hosted
+# fleet, with Tailscale+SSH+hold bolted on so failures can be debugged
+# live instead of via one push-and-wait CI cycle per fix.
+#
+# Steps below are copy-pasted from tlsn's ci.yml `wasm` job verbatim
+# (same names, same commands) except:
+#   - runs-on is the runner_size input instead of a hardcoded label
+#   - "Run tests" is wrapped in `timeout` + tee, with the real exit code
+#     recorded to test.exitcode (matches wasm-debug-ssh.yml's pattern,
+#     since a genuine hang is exactly what tlsn#1182 looks like)
+#   - Tailscale/SSH setup up front, hold+log upload at the end
+#
+# Usage: dispatch with tlsn_ref (default: fix/mpc-first-wedge-workaround),
+# SSH in via the ci-scratch/<run_id> branch (same as wasm-debug-ssh.yml).
+
+on:
+  workflow_dispatch:
+    inputs:
+      tlsn_ref:
+        description: 'tlsnotary/tlsn ref to check out (branch/tag/SHA/PR head)'
+        required: true
+        default: 'fix/mpc-first-wedge-workaround'
+        type: string
+      hold_minutes:
+        description: 'Minutes to hold for SSH post-mortem after the test run'
+        required: true
+        default: '30'
+        type: string
+      runner_size:
+        description: 'Self-hosted size ([self-hosted-ghr, size-<v>-x64])'
+        required: true
+        default: 's'
+        type: choice
+        options:
+          - 's'
+          - 'm'
+          - 'l'
+          - 'xl'
+
+jobs:
+  wasm-mirror:
+    runs-on: ${{ fromJSON(format('["self-hosted-ghr", "size-{0}-x64"]', github.event.inputs.runner_size)) }}
+    timeout-minutes: 120
+    env:
+      RUST_VERSION: 1.95.0
+      RAYON_NUM_THREADS: 32
+
+    steps:
+      - name: Setup Tailscale
+        uses: tailscale/github-action@v2
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTH_KEY }}
+
+      - name: Setup SSH
+        run: |
+          set -x
+          mkdir -p /tmp/wasm-debug-logs
+          sudo apt-get update -qq && sudo apt-get install -y openssh-server
+          RUNNER_USER=$(whoami)
+          sudo mkdir -p /home/$RUNNER_USER/.ssh
+          sudo chown -R $RUNNER_USER:$RUNNER_USER /home/$RUNNER_USER/.ssh
+          sudo chmod 700 /home/$RUNNER_USER/.ssh
+          sudo -u $RUNNER_USER ssh-keygen -t rsa -b 3072 -N '' -f /home/$RUNNER_USER/.ssh/id_rsa
+          sudo -u $RUNNER_USER bash -c "cat ~/.ssh/id_rsa.pub >> ~/.ssh/authorized_keys"
+          sudo chmod 700 /home/$RUNNER_USER/.ssh
+          sudo chmod 600 /home/$RUNNER_USER/.ssh/authorized_keys
+          if ! (sudo service ssh restart || sudo service sshd restart); then
+            echo "::error::sshd failed to (re)start"
+            exit 1
+          fi
+          for i in $(seq 1 30); do
+            if sudo ss -ltn | grep -q ':22 '; then
+              echo "sshd listening on :22"
+              break
+            fi
+            sleep 1
+          done
+          echo "SSH ready"
+
+      - name: Checkout scripts
+        uses: actions/checkout@v4
+        with:
+          path: _scripts
+
+      - name: Print Tailscale Connection Info
+        run: |
+          TAILSCALE_IP=$(tailscale ip -4)
+          RUNNER_USER=$(whoami)
+          echo "Tailscale IP: $TAILSCALE_IP"
+          echo "SSH: ssh -o StrictHostKeyChecking=no $RUNNER_USER@$TAILSCALE_IP"
+          echo "Mirroring tlsnotary/tlsn@${{ github.event.inputs.tlsn_ref }} :: wasm job (PR #1183)"
+          echo "$TAILSCALE_IP" > tailscale-ip.txt
+          echo "$RUNNER_USER" > ssh-user.txt
+
+      - name: Push IP to scratch branch
+        run: |
+          TAILSCALE_IP=$(cat tailscale-ip.txt)
+          RUNNER_USER=$(cat ssh-user.txt)
+          sudo cat /home/$RUNNER_USER/.ssh/id_rsa > /tmp/ssh-runner-key 2>/dev/null || echo "No key"
+          cp tailscale-ip.txt _scripts/tailscale-ip.txt
+          cp ssh-user.txt _scripts/ssh-user.txt
+          cp /tmp/ssh-runner-key _scripts/ssh-runner-key 2>/dev/null || true
+          cd _scripts
+          git config user.email "ci@local"
+          git config user.name "CI"
+          git checkout -B ci-scratch/${{ github.run_id }}
+          git add -f tailscale-ip.txt ssh-user.txt
+          git add -f ssh-runner-key || echo "No key"
+          git commit -m "tailscale-ssh: ip=$TAILSCALE_IP user=$RUNNER_USER tlsn-pr-mirror tlsn@${{ github.event.inputs.tlsn_ref }}"
+          git push -f origin ci-scratch/${{ github.run_id }}
+
+      # ===================================================================
+      # tlsn's actual ci.yml `wasm` job, copy-pasted verbatim from here on
+      # (only the runner_size runs-on above and the Run-tests wrapping
+      # below differ from upstream).
+      # ===================================================================
+
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          repository: tlsnotary/tlsn
+          ref: ${{ github.event.inputs.tlsn_ref }}
+          path: tlsn-head
+
+      - name: Install rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          toolchain: ${{ env.RUST_VERSION }}
+
+      - name: Install nightly rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown,x86_64-unknown-linux-gnu
+          toolchain: nightly
+          components: rust-src
+
+      - name: Install unzip
+        run: sudo apt-get install -y unzip
+
+      - name: Install Chrome
+        uses: browser-actions/setup-chrome@v2
+        with:
+          chrome-version: stable
+
+      - name: Install wasm-pack
+        run: cargo install wasm-pack
+
+      - name: Build harness
+        working-directory: tlsn-head/crates/harness
+        run: ./build.sh
+
+      - name: Run tests
+        # Upstream command is `./bin/runner setup && ./bin/runner --target
+        # browser test`. Wrapped in `timeout` + tee so a genuine hang still
+        # reaches the hold/upload below with a recorded exit code (124 =
+        # hang/timeout), same pattern as wasm-debug-ssh.yml.
+        working-directory: tlsn-head/crates/harness
+        run: |
+          mkdir -p /tmp/wasm-debug-logs
+          set +e
+          ./bin/runner setup 2>&1 | tee /tmp/wasm-debug-logs/wasm-mirror-test.log
+          timeout 60m ./bin/runner --target browser test 2>&1 | tee -a /tmp/wasm-debug-logs/wasm-mirror-test.log
+          TEST_RC=${PIPESTATUS[0]}
+          echo "$TEST_RC" > /tmp/wasm-debug-logs/test.exitcode
+          if [ "$TEST_RC" -eq 0 ]; then
+            echo "TEST RESULT: PASS (exit 0)"
+          elif [ "$TEST_RC" -eq 124 ]; then
+            echo "::warning::TEST RESULT: HANG/TIMEOUT (exit 124)"
+          else
+            echo "::error::TEST RESULT: FAIL (exit $TEST_RC)"
+          fi
+          exit 0
+
+      - name: Run build
+        working-directory: tlsn-head/crates/wasm
+        run: ./build.sh
+
+      - name: Dry Run NPM Publish
+        working-directory: tlsn-head/crates/wasm/pkg
+        run: npm publish --dry-run
+
+      # ===================================================================
+      # HOLD + UPLOADS (never fail: this is a debug mirror run)
+      # ===================================================================
+
+      - name: Hold for SSH inspection
+        if: always()
+        run: |
+          echo "Test run done (or timed out). Logs in /tmp/wasm-debug-logs/:"
+          ls -la /tmp/wasm-debug-logs/ || true
+          echo "Holding ${{ github.event.inputs.hold_minutes }} min for SSH post-mortem."
+          sleep $(( ${{ github.event.inputs.hold_minutes }} * 60 ))
+
+      - name: Upload debug logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasm-mirror-debug-logs
+          path: /tmp/wasm-debug-logs/
+
+      - name: Cleanup Tailscale
+        if: always()
+        run: tailscale logout || true
