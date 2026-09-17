@@ -114,6 +114,7 @@ on:
         type: choice
         options:
           - 'none'
+          - 'mpc-first'
           - 'instrumented-only'
           - 'marks-sparse'
           - 'fresh-page-per-test'
@@ -370,6 +371,18 @@ jobs:
           case "${{ github.event.inputs.harness_patch }}" in
             none)
               echo "no Rust overlay (build scripts only, for --no-opt support)"
+              ;;
+            mpc-first)
+              # Otherwise byte-stock: only overlays runner/src/lib.rs, whose
+              # sole change from upstream is moving `mpc` to the front of
+              # the test run when present (tlsn#1182 hang-hunt: isolates
+              # whether the wedge depends on mpc's position vs. being
+              # inherent to mpc itself). No breadcrumbs, no other files.
+              SRC="_scripts/patches/mpc-first/runner/src/lib.rs"
+              DST="tlsn-head/crates/harness/runner/src/lib.rs"
+              test -f "$SRC" || { echo "::error::patch source missing: $SRC"; exit 1; }
+              test -f "$DST" || { echo "::error::patch target missing: $DST (tlsn layout drifted?)"; exit 1; }
+              cp "$SRC" "$DST" && echo "patched $DST (mpc-first)"
               ;;
             instrumented-only)
               # Pure upstream test cycle (no page/browser restart) plus all
