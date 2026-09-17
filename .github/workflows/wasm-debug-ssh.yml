@@ -116,6 +116,7 @@ on:
           - 'none'
           - 'instrumented-only'
           - 'marks-sparse'
+          - 'marks-wasm'
           - 'fresh-page-per-test'
           - 'fresh-browser-per-test'
 
@@ -386,6 +387,29 @@ jobs:
                 test -f "$SRC" || { echo "::error::patch source missing: $SRC"; exit 1; }
                 test -f "$DST" || { echo "::error::patch target missing: $DST (tlsn layout drifted?)"; exit 1; }
                 cp "$SRC" "$DST" && echo "patched $DST (sparse)"
+              done
+              SRC="_scripts/patches/instrumented-only/runner/src/executor.rs"
+              DST="tlsn-head/crates/harness/runner/src/executor.rs"
+              test -f "$SRC" || { echo "::error::patch source missing: $SRC"; exit 1; }
+              cp "$SRC" "$DST" && echo "patched $DST (upstream cycle)"
+              ;;
+            marks-wasm)
+              # Wasm-side markers only (provider/lib/basic eprintlns);
+              # driver page-call breadcrumbs stripped. Mirror of
+              # marks-driver: isolates WHICH SIDE's prints matter.
+              for f in runner/src/rpc.rs; do
+                SRC="_scripts/patches/marks-sparse/$f"
+                DST="tlsn-head/crates/harness/$f"
+                test -f "$SRC" || { echo "::error::patch source missing: $SRC"; exit 1; }
+                test -f "$DST" || { echo "::error::patch target missing: $DST (tlsn layout drifted?)"; exit 1; }
+                cp "$SRC" "$DST" && echo "patched $DST (sparse)"
+              done
+              for f in executor/src/lib.rs executor/src/provider.rs executor/test_plugins/basic.rs; do
+                SRC="_scripts/crates/harness/$f"
+                DST="tlsn-head/crates/harness/$f"
+                test -f "$SRC" || { echo "::error::patch source missing: $SRC"; exit 1; }
+                test -f "$DST" || { echo "::error::patch target missing: $DST (tlsn layout drifted?)"; exit 1; }
+                cp "$SRC" "$DST" && echo "patched $DST"
               done
               SRC="_scripts/patches/instrumented-only/runner/src/executor.rs"
               DST="tlsn-head/crates/harness/runner/src/executor.rs"
