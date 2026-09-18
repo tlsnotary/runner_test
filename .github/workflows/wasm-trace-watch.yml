@@ -43,6 +43,7 @@ on:
         options:
           - 'trace'
           - 'debug'
+          - 'off'
 
 jobs:
   watch:
