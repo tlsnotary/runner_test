@@ -75,9 +75,14 @@ jobs:
           components: rust-src
 
       # Checkout default branch to make bench-commit.sh available
+      # Use tlsnotary/tlsn's real, unmodified bench-commit.sh (no browser
+      # chunking) so this workflow actually reproduces upstream CI behavior,
+      # rather than runner_test's own chunked variant which papers over the
+      # wasm hang under investigation.
       - name: Checkout scripts
         uses: actions/checkout@v6
         with:
+          repository: tlsnotary/tlsn
           path: _scripts
 
       - name: Create results directory
