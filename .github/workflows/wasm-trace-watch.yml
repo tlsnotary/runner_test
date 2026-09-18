@@ -1,0 +1,174 @@
+name: WASM Trace Watch (SSH)
+
+# Runs a single, unchunked, continuous browser-target bench session (no
+# fresh-browser-per-chunk splitting) with a minimal fast-network/tiny-payload
+# config, debug build + RUST_LOG=trace, streaming output to a log file. Sets
+# up a tailscale + SSH tunnel (same trick as chunk-verify-tmp.yml) so the log
+# can be tailed live while the run is in progress, to watch for the wasm
+# thread-pool leak/hang (tlsnotary/tlsn#1081) over many sustained iterations.
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: 'owner/repo to check out'
+        required: true
+        default: 'tlsnotary/runner_test'
+        type: string
+      commit:
+        description: 'branch/commit to bench'
+        required: true
+        default: 'mpz-executor-bump'
+        type: string
+      iterations:
+        description: 'number of measured iterations (single continuous browser session)'
+        required: true
+        default: '1000'
+        type: string
+      runner_size:
+        description: 'Self-hosted size ([self-hosted-ghr, size-<v>-x64])'
+        required: true
+        default: 'l'
+        type: choice
+        options:
+          - 's'
+          - 'm'
+          - 'l'
+          - 'xl'
+
+jobs:
+  watch:
+    runs-on: ${{ fromJSON(format('["self-hosted-ghr", "size-{0}-x64"]', github.event.inputs.runner_size)) }}
+    timeout-minutes: 300
+    env:
+      RUST_LOG: trace
+
+    steps:
+      - name: Setup Tailscale
+        uses: tailscale/github-action@v2
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTH_KEY }}
+
+      - name: Setup SSH
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y openssh-server > /dev/null 2>&1
+          RUNNER_USER=$(whoami)
+          sudo mkdir -p /home/$RUNNER_USER/.ssh
+          sudo bash -c "ssh-keygen -t rsa -N '' -f /home/$RUNNER_USER/.ssh/id_rsa 2>/dev/null || true"
+          sudo bash -c "cat /home/$RUNNER_USER/.ssh/id_rsa.pub >> /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true"
+          sudo chown -R $RUNNER_USER:$RUNNER_USER /home/$RUNNER_USER/.ssh 2>/dev/null || true
+          sudo chmod 700 /home/$RUNNER_USER/.ssh 2>/dev/null || true
+          sudo chmod 600 /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true
+          sudo service ssh restart 2>/dev/null || sudo service sshd restart 2>/dev/null || true
+          sleep 1
+          echo "✅ SSH ready"
+
+      - name: Checkout scripts
+        uses: actions/checkout@v4
+        with:
+          path: _scripts
+
+      - name: Print Tailscale Connection Info
+        run: |
+          TAILSCALE_IP=$(tailscale ip -4)
+          RUNNER_USER=$(whoami)
+          echo "🔗 Tailscale IP: $TAILSCALE_IP"
+          echo "📋 SSH: ssh -o StrictHostKeyChecking=no $RUNNER_USER@$TAILSCALE_IP"
+          echo "📄 Log (tail -f once the bench step starts): /tmp/wasm-trace-watch.log"
+          echo "$TAILSCALE_IP" > tailscale-ip.txt
+          echo "$RUNNER_USER" > ssh-user.txt
+
+      - name: Push IP to scratch branch
+        run: |
+          TAILSCALE_IP=$(cat tailscale-ip.txt)
+          RUNNER_USER=$(cat ssh-user.txt)
+          sudo cat /home/$RUNNER_USER/.ssh/id_rsa > /tmp/ssh-runner-key 2>/dev/null || echo "No key"
+          cp tailscale-ip.txt _scripts/tailscale-ip.txt
+          cp ssh-user.txt _scripts/ssh-user.txt
+          cp /tmp/ssh-runner-key _scripts/ssh-runner-key 2>/dev/null || true
+          cd _scripts
+          git config user.email "ci@local"
+          git config user.name "CI"
+          git checkout -B ci-scratch/${{ github.run_id }}
+          git add -f tailscale-ip.txt ssh-user.txt
+          git add -f ssh-runner-key || echo "No key"
+          git commit -m "tailscale-ssh: ip=$TAILSCALE_IP user=$RUNNER_USER wasm-trace-watch"
+          git push -f origin ci-scratch/${{ github.run_id }}
+          echo "✅ Pushed to ci-scratch/${{ github.run_id }}"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget gnupg clang build-essential iproute2 iptables
+          wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | sudo apt-key add -
+          sudo sh -c 'echo "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main" >> /etc/apt/sources.list.d/google-chrome.list'
+          sudo apt-get update
+          sudo apt-get install -y google-chrome-stable
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Install Rust nightly
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: nightly
+          targets: wasm32-unknown-unknown
+          components: rust-src
+
+      - name: Checkout harness source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.inputs.repo }}
+          ref: ${{ github.event.inputs.commit }}
+          path: tlsn-watch
+
+      - name: Write minimal fast bench config
+        working-directory: tlsn-watch/crates/harness
+        run: |
+          cat > bench_wasm_trace.toml <<'EOF'
+          #### Minimal fast config: small payload, generous network, so each
+          #### iteration finishes quickly and we can rack up as many wasm
+          #### proofs as possible in a single continuous browser session.
+          [[group]]
+          name = "fast"
+          bandwidth = 1000
+          protocol_latency = 1
+          upload-size = 256
+          download-size = 256
+
+          [[bench]]
+          group = "fast"
+          EOF
+
+      - name: Build harness (debug, trace-capable)
+        working-directory: tlsn-watch/crates/harness
+        run: |
+          chmod +x build.sh build.wasm.sh
+          ./build.sh debug
+
+      - name: Setup network
+        working-directory: tlsn-watch/crates/harness
+        run: sudo ./bin/runner setup
+
+      - name: Run wasm bench (single continuous browser session, trace log tailable over SSH)
+        working-directory: tlsn-watch/crates/harness
+        run: |
+          echo "=== Streaming to /tmp/wasm-trace-watch.log; ssh in and 'tail -f' it ==="
+          ./bin/runner --target browser bench \
+            --config bench_wasm_trace.toml \
+            --samples ${{ github.event.inputs.iterations }} \
+            --samples-override 2>&1 | tee /tmp/wasm-trace-watch.log
+
+      - name: Hold for SSH inspection
+        if: always()
+        run: |
+          echo "Bench step finished (or failed/hung and timed out). Holding 30 min for SSH inspection of /tmp/wasm-trace-watch.log."
+          sleep 1800
+
+      - name: Cleanup
+        if: always()
+        run: |
+          cd tlsn-watch/crates/harness && sudo ./bin/runner clean || true
+          tailscale logout || true
