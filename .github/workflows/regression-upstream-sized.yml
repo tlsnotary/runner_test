@@ -2,11 +2,18 @@ name: Regression Detection (upstream, sized runner)
 
 # Verbatim copy of tlsnotary/tlsn's .github/workflows/regression.yml, with
 # the self-hosted runner size made configurable instead of hardcoded to
-# size-l-x64. No other logic changed.
+# size-l-x64, and commit1/commit2 checked out from a configurable `repo`
+# input instead of being pinned to tlsnotary/tlsn — so branches that only
+# exist on a fork (not yet pushed/merged upstream) can be benchmarked.
 
 on:
   workflow_dispatch:
     inputs:
+      repo:
+        description: 'owner/repo to check out commit1/commit2 from'
+        required: true
+        default: 'tlsnotary/tlsn'
+        type: string
       commit1:
         description: 'First commit/branch/tag (baseline)'
         required: true
@@ -83,6 +90,7 @@ jobs:
       - name: Checkout tlsn at ${{ github.event.inputs.commit1 }}
         uses: actions/checkout@v6
         with:
+          repository: ${{ github.event.inputs.repo }}
           ref: ${{ github.event.inputs.commit1 }}
           path: tlsn-commit1
 
@@ -102,6 +110,7 @@ jobs:
       - name: Checkout tlsn at ${{ github.event.inputs.commit2 }}
         uses: actions/checkout@v6
         with:
+          repository: ${{ github.event.inputs.repo }}
           ref: ${{ github.event.inputs.commit2 }}
           path: tlsn-commit2
 
