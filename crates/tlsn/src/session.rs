@@ -9,7 +9,7 @@ use std::{
 };
 
 use futures::{AsyncRead, AsyncWrite};
-use mpz_common::{Session as MpzSession, ThreadPool, io::Io, mux::Mux};
+use mpz_common::{Session as MpzSession, ThreadPool, ThreadPoolBuildError, io::Io, mux::Mux};
 use tlsn_core::config::{prover::ProverConfig, verifier::VerifierConfig};
 use tlsn_mux::{Connection, Handle};
 
@@ -312,7 +312,8 @@ impl Mux for MuxHandle {
     }
 }
 
-/// Builds a work-stealing executor with the given muxer.
+/// Builds a session backed by the process-wide global thread pool, with the
+/// given muxer.
 fn build_executor(mux: MuxHandle) -> MpzSession {
     #[cfg(all(feature = "web", target_arch = "wasm32"))]
     let cores = web_spawn::available_parallelism().map(|n| n.get());
@@ -328,10 +329,15 @@ fn build_executor(mux: MuxHandle) -> MpzSession {
         Ok(())
     });
 
-    let pool = builder.build().expect("thread pool should build");
+    // Install our configured pool as the process-wide global pool on first
+    // use.
+    match builder.build_global() {
+        Ok(()) | Err(ThreadPoolBuildError::AlreadyInitialized) => {}
+        Err(e) => panic!("failed to build global thread pool: {e}"),
+    }
 
     MpzSession::builder()
-        .pool(pool)
+        .pool(ThreadPool::global())
         .build(mux)
         .expect("session should build")
 }
