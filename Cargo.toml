@@ -173,3 +173,9 @@ webpki-roots = { version = "1.0" }
 webpki-root-certs = { version = "1.0" }
 ws_stream_wasm = { version = "0.7.5" }
 zeroize = { version = "1.8" }
+
+# TEMPORARY: vendored tlsn-mux with extra debug!-level instrumentation around
+# stream slot claiming/activation/close, to diagnose the wasm-target hang
+# under investigation (tlsnotary/tlsn#1081-adjacent). Remove once resolved.
+[patch."https://github.com/tlsnotary/tlsn-utils"]
+tlsn-mux = { path = "vendor/tlsn-mux" }
