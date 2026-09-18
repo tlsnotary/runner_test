@@ -2,10 +2,14 @@ name: WASM Trace Watch (SSH)
 
 # Runs a single, unchunked, continuous browser-target bench session (no
 # fresh-browser-per-chunk splitting) with a minimal fast-network/tiny-payload
-# config, debug build + RUST_LOG=debug (or higher, configurable), streaming output to a log file. Sets
-# up a tailscale + SSH tunnel (same trick as chunk-verify-tmp.yml) so the log
-# can be tailed live while the run is in progress, to watch for the wasm
-# thread-pool leak/hang (tlsnotary/tlsn#1081) over many sustained iterations.
+# config, streaming output to a log file. Build mode (debug/release) and
+# RUST_LOG level are both configurable - release builds don't send a
+# LoggingConfig to wasm at all (cfg!(feature = "debug") gate), so expect a
+# near-empty log there regardless of log_level; use metrics.csv to track
+# progress instead. Sets up a tailscale + SSH tunnel (same trick as
+# chunk-verify-tmp.yml) so the log/box can be inspected live while the run
+# is in progress, to watch for the wasm thread-pool leak/hang
+# (tlsnotary/tlsn#1081) over many sustained iterations.
 
 on:
   workflow_dispatch:
@@ -44,6 +48,14 @@ on:
           - 'trace'
           - 'debug'
           - 'off'
+      build_mode:
+        description: 'Harness build mode (release = ./build.sh, no debug feature/logging config sent to wasm)'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - 'debug'
+          - 'release'
 
 jobs:
   watch:
@@ -151,11 +163,15 @@ jobs:
           group = "fast"
           EOF
 
-      - name: Build harness (debug, trace-capable)
+      - name: Build harness (${{ github.event.inputs.build_mode }})
         working-directory: tlsn-watch/crates/harness
         run: |
           chmod +x build.sh build.wasm.sh
-          ./build.sh debug
+          if [ "${{ github.event.inputs.build_mode }}" = "release" ]; then
+            ./build.sh
+          else
+            ./build.sh debug
+          fi
 
       - name: Setup network
         working-directory: tlsn-watch/crates/harness
