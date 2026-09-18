@@ -2,7 +2,7 @@ name: WASM Trace Watch (SSH)
 
 # Runs a single, unchunked, continuous browser-target bench session (no
 # fresh-browser-per-chunk splitting) with a minimal fast-network/tiny-payload
-# config, debug build + RUST_LOG=trace, streaming output to a log file. Sets
+# config, debug build + RUST_LOG=debug (or higher, configurable), streaming output to a log file. Sets
 # up a tailscale + SSH tunnel (same trick as chunk-verify-tmp.yml) so the log
 # can be tailed live while the run is in progress, to watch for the wasm
 # thread-pool leak/hang (tlsnotary/tlsn#1081) over many sustained iterations.
@@ -35,13 +35,21 @@ on:
           - 'm'
           - 'l'
           - 'xl'
+      log_level:
+        description: 'RUST_LOG level'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - 'trace'
+          - 'debug'
 
 jobs:
   watch:
     runs-on: ${{ fromJSON(format('["self-hosted-ghr", "size-{0}-x64"]', github.event.inputs.runner_size)) }}
     timeout-minutes: 300
     env:
-      RUST_LOG: trace
+      RUST_LOG: ${{ github.event.inputs.log_level }}
 
     steps:
       - name: Setup Tailscale
