@@ -368,8 +368,8 @@ impl<'a> TranscriptProofBuilder<'a> {
 
         // Tries to cover the query ranges with committed ranges.
         while !uncovered_query_idx.is_empty() {
-            // Committed ranges of different kinds are checked in order of preference set in
-            // self.commitment_kinds.
+            // Committed ranges of different kinds are checked in order of
+            // preference set in self.commitment_kinds.
             if let Some(kind) = commitment_kinds_iter.next() {
                 match kind {
                     TranscriptCommitmentKind::Hash { alg } => {
@@ -379,8 +379,9 @@ impl<'a> TranscriptProofBuilder<'a> {
                             }),
                             |hash| &hash.idx,
                         );
-                        // Uncovered ranges will be checked with ranges of the next
-                        // preferred commitment kind.
+                        // Uncovered ranges will be checked with ranges of the
+                        // next preferred commitment
+                        // kind.
                         uncovered_query_idx.sent = sent_uncovered;
 
                         let (recv_hashes, recv_uncovered) = uncovered_query_idx.recv.cover_by(
@@ -411,13 +412,14 @@ impl<'a> TranscriptProofBuilder<'a> {
                     }
                 }
             } else {
-                // Stops the set cover check if there are no more commitment kinds left.
+                // Stops the set cover check if there are no more commitment
+                // kinds left.
                 break;
             }
         }
 
-        // If there are still uncovered ranges, it means that query ranges cannot be
-        // covered by committed ranges of any kind.
+        // If there are still uncovered ranges, it means that query ranges
+        // cannot be covered by committed ranges of any kind.
         if !uncovered_query_idx.is_empty() {
             return Err(TranscriptProofBuilderError::cover(
                 uncovered_query_idx,
@@ -493,7 +495,7 @@ impl fmt::Display for TranscriptProofBuilderError {
 #[allow(clippy::single_range_in_vec_init)]
 #[cfg(test)]
 mod tests {
-    use rand::{Rng, SeedableRng};
+    use rand::{RngExt, SeedableRng};
     use rangeset::prelude::*;
     use rstest::rstest;
     use tlsn_data_fixtures::http::{request::GET_WITH_HEADER, response::OK_JSON};
@@ -692,7 +694,7 @@ mod tests {
         #[case] reveal_recv_rangeset: RangeSet<usize>,
         #[case] success: bool,
     ) {
-        use rand::{Rng, SeedableRng};
+        use rand::{RngExt, SeedableRng};
 
         let mut rng = rand::rngs::StdRng::seed_from_u64(0);
         let transcript = Transcript::new(GET_WITH_HEADER, OK_JSON);
@@ -763,7 +765,7 @@ mod tests {
         #[case] uncovered_sent_rangeset: RangeSet<usize>,
         #[case] uncovered_recv_rangeset: RangeSet<usize>,
     ) {
-        use rand::{Rng, SeedableRng};
+        use rand::{RngExt, SeedableRng};
 
         let mut rng = rand::rngs::StdRng::seed_from_u64(0);
         let transcript = Transcript::new(GET_WITH_HEADER, OK_JSON);

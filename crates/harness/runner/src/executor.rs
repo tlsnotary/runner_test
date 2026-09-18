@@ -3,7 +3,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow};
 
 use chromiumoxide::{
-    Browser, Page,
+    Browser,
     cdp::browser_protocol::{
         network::{EnableParams, SetCacheDisabledParams},
         page::ReloadParams,
@@ -140,8 +140,9 @@ impl Executor {
                 ];
 
                 if headed {
-                    // For headed mode: drop back to the current user and pass display env vars
-                    // This allows the browser to connect to X11/Wayland while in the namespace
+                    // For headed mode: drop back to the current user and pass
+                    // display env vars This allows the
+                    // browser to connect to X11/Wayland while in the namespace
                     let user =
                         std::env::var("USER").context("USER environment variable not set")?;
                     args.extend(["sudo".into(), "-E".into(), "-u".into(), user, "env".into()]);
@@ -152,7 +153,8 @@ impl Executor {
                 args.push(format!("--remote-debugging-port={PORT_BROWSER}"));
 
                 if headed {
-                    // Headed mode: no headless, add flags to suppress first-run dialogs
+                    // Headed mode: no headless, add flags to suppress first-run
+                    // dialogs
                     args.extend(["--no-first-run".into(), "--no-default-browser-check".into()]);
                 } else {
                     // Headless mode: original flags
@@ -168,8 +170,7 @@ impl Executor {
                 args.extend([
                     "--no-sandbox".into(),
                     format!("--user-data-dir={tmp}"),
-                    // Dynamic so custom --subnet setups keep CDP access.
-                    format!("--allowed-ips={}", self.config.network().host),
+                    "--allowed-ips=10.250.0.1".into(),
                 ]);
 
                 let process = duct::cmd("sudo", &args);
@@ -232,9 +233,6 @@ impl Executor {
 
                 #[cfg(feature = "debug")]
                 async fn register_listeners(page: Page) -> Result<impl Future<Output = ()>> {
-                    // NOTE: console forwarding is deliberately eprintln, not
-                    // tracing events, so it stays visible at any RUST_LOG
-                    // level (vital for hangs that only reproduce untraced).
                     let mut logs = page.event_listener::<EventEntryAdded>().await?.fuse();
                     let mut exceptions =
                         page.event_listener::<EventExceptionThrown>().await?.fuse();
@@ -245,24 +243,58 @@ impl Executor {
                                 let entry = &event.entry;
                                 match entry.level {
                                     LogEntryLevel::Error => {
-                                        eprintln!("[browser] ERROR: {:?}", entry);
+                                        error!("{:?}", entry);
                                     }
                                     _ => {
-                                        eprintln!("[browser] {:?}: {}", entry.timestamp, entry.text);
+                                        debug!("{:?}: {}", entry.timestamp, entry.text);
                                     }
                                 }
                             }
                         },
                         async move {
                             while let Some(event) = exceptions.next().await {
-                                eprintln!("[browser] EXCEPTION: {:?}", event);
+                                error!("{:?}", event);
                             }
                         },
                     )
                     .map(|_| ()))
                 }
 
-                init_page(&page, &self.config).await?;
+                page.execute(EnableParams::builder().build()).await?;
+                page.execute(SetCacheDisabledParams {
+                    cache_disabled: true,
+                })
+                .await?;
+                page.execute(ReloadParams::builder().ignore_cache(true).build())
+                    .await?;
+                page.wait_for_navigation().await?;
+                page.bring_to_front().await?;
+
+                // Build logging config from RUST_LOG environment variable
+                let logging_config_js = if cfg!(feature = "debug") {
+                    let rust_log =
+                        std::env::var("RUST_LOG").unwrap_or_else(|_| "debug".to_string());
+                    let logging_config = parse_rust_log(&rust_log);
+                    serde_json::to_string(&logging_config)?
+                } else {
+                    "null".to_string()
+                };
+
+                page.evaluate(format!(
+                    r#"
+                        (async () => {{
+                            const config = JSON.parse('{config}');
+                            const loggingConfig = JSON.parse('{logging_config}');
+                            console.log("initializing executor", config, "logging:", loggingConfig);
+                            await window.executor.init(config, loggingConfig);
+                            console.log("executor initialized");
+                            return;
+                        }})();
+                    "#,
+                    config = serde_json::to_string(&self.config)?,
+                    logging_config = logging_config_js
+                ))
+                .await?;
 
                 let rpc = Rpc::new_browser(page);
 
@@ -286,22 +318,9 @@ impl Executor {
     }
 
     pub async fn test(&mut self, test: TestCmd) -> Result<TestOutput> {
-        // Fresh page per test (browser target only): a brand-new page +
-        // re-initialized executor, so no JS/wasm leftovers leak across tests.
-        // No-op for the native target. (Deliberately page-level, NOT a full
-        // browser restart: the restart cycle wedged 7/7 runs at sdk_core
-        // with `Failed to open a new tab` / silent stalls.)
-        let State::Started {
-            process,
-            rpc,
-            browser,
-            ..
-        } = &mut self.state
-        else {
+        let State::Started { process, rpc, .. } = &mut self.state else {
             return Err(anyhow!("executor not started"));
         };
-
-        rpc.reset_page(browser.as_ref(), &self.config).await?;
 
         let output: Result<TestOutput> = match rpc.test(test).await {
             Ok(res) => res.map_err(From::from),
@@ -379,49 +398,4 @@ impl Drop for Executor {
 
         _ = process.kill();
     }
-}
-
-/// (Re)loads the page and (re-)initializes the wasm executor inside it.
-/// Called once at startup; also used to initialize brand-new pages.
-pub(crate) async fn init_page(page: &Page, config: &ExecutorConfig) -> Result<()> {
-    page.execute(EnableParams::builder().build()).await?;
-    page.execute(SetCacheDisabledParams {
-        cache_disabled: true,
-    })
-    .await?;
-    page.execute(
-        ReloadParams::builder()
-            .ignore_cache(true)
-            .build(),
-    )
-    .await?;
-    page.wait_for_navigation().await?;
-    page.bring_to_front().await?;
-
-    // Build logging config from RUST_LOG environment variable
-    let logging_config_js = if cfg!(feature = "debug") {
-        let rust_log = std::env::var("RUST_LOG").unwrap_or_else(|_| "debug".to_string());
-        let logging_config = parse_rust_log(&rust_log);
-        serde_json::to_string(&logging_config)?
-    } else {
-        "null".to_string()
-    };
-
-    page.evaluate(format!(
-        r#"
-            (async () => {{
-                const config = JSON.parse('{config}');
-                const loggingConfig = JSON.parse('{logging_config}');
-                console.log("initializing executor", config, "logging:", loggingConfig);
-                await window.executor.init(config, loggingConfig);
-                console.log("executor initialized");
-                return;
-            }})();
-        "#,
-        config = serde_json::to_string(&config)?,
-        logging_config = logging_config_js
-    ))
-    .await?;
-
-    Ok(())
 }

@@ -245,6 +245,15 @@ pub async fn main() -> Result<()> {
             } else {
                 tests
             };
+            // Workaround for a wedge observed in CI: run `mpc` first, if present.
+            let tests: Vec<String> = {
+                let mut tests = tests;
+                if let Some(pos) = tests.iter().position(|t| t == "mpc") {
+                    let mpc = tests.remove(pos);
+                    tests.insert(0, mpc);
+                }
+                tests
+            };
 
             runner
                 .network
@@ -257,8 +266,6 @@ pub async fn main() -> Result<()> {
             let mut failed = 0;
             let mut failed_tests = Vec::new();
             for name in tests {
-                // Level-independent breadcrumb (eprintln bypasses RUST_LOG filtering).
-                eprintln!("[breadcrumb] test start: {name}");
                 let (output_p, output_v) = tokio::try_join!(
                     runner.exec_p.test(TestCmd {
                         name: name.clone(),

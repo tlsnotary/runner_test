@@ -182,11 +182,7 @@ async fn verifier(provider: &IoProvider) {
     _ = spawn(session);
 
     let verifier = match verifier.commit().await.unwrap() {
-        VerifierCommitStart::Mpc(verifier) => {
-            // Level-independent breadcrumbs (native only).
-            eprintln!("[breadcrumb] verifier mpc: accepting");
-            verifier.accept().await.unwrap().run().await.unwrap()
-        }
+        VerifierCommitStart::Mpc(verifier) => verifier.accept().await.unwrap().run().await.unwrap(),
         VerifierCommitStart::Proxy(verifier) => {
             let server_io = provider.provide_server_io().await.unwrap();
             verifier.accept().await.unwrap().run(server_io).await.unwrap()

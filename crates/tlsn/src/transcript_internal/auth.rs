@@ -31,7 +31,8 @@ pub(crate) fn prove_plaintext<'a>(
     let alloc_ranges = if is_reveal_all {
         commit.clone()
     } else {
-        // The plaintext is only partially revealed, so we need to authenticate in ZK.
+        // The plaintext is only partially revealed, so we need to authenticate
+        // in ZK.
         commit.union(reveal).into_set()
     };
 
@@ -97,7 +98,8 @@ pub(crate) fn verify_plaintext<'a>(
     let alloc_ranges = if is_reveal_all {
         commit.clone()
     } else {
-        // The plaintext is only partially revealed, so we need to authenticate in ZK.
+        // The plaintext is only partially revealed, so we need to authenticate
+        // in ZK.
         commit.union(reveal).into_set()
     };
 
@@ -474,7 +476,7 @@ mod tests {
     use mpz_common::context::test_st_context;
     use mpz_ideal_vm::IdealVm;
     use mpz_vm_core::prelude::*;
-    use rand::{Rng, SeedableRng, rngs::StdRng};
+    use rand::{RngExt, SeedableRng, rngs::StdRng};
     use rstest::*;
     use std::ops::Range;
 
