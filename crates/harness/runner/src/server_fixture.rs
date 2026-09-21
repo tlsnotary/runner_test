@@ -28,17 +28,8 @@ impl ServerFixture {
             return Ok(());
         }
 
-        let handle = duct::cmd!(
-            "sudo",
-            "ip",
-            "netns",
-            "exec",
-            self.namespace.name(),
-            "env",
-            format!("ADDR={}", self.addr.0),
-            format!("PORT={}", self.addr.1),
-            &self.path
-        )
+        // NOTE: repro-mode patch — run directly on loopback, no netns.
+        let handle = duct::cmd!("env", format!("ADDR={}", self.addr.0), format!("PORT={}", self.addr.1), &self.path)
         .stderr_capture()
         .stdout_capture()
         .start()?;

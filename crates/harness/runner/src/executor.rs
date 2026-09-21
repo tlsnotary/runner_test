@@ -3,14 +3,18 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow};
 
 use chromiumoxide::{
-    Browser,
-    cdp::browser_protocol::{
-        network::{EnableParams, SetCacheDisabledParams},
-        page::ReloadParams,
+    Browser, Page,
+    cdp::{
+        browser_protocol::{
+            log::{EventEntryAdded, LogEntryLevel},
+            network::{EnableParams, SetCacheDisabledParams},
+            page::ReloadParams,
+        },
+        js_protocol::runtime::EventExceptionThrown,
     },
     handler::HandlerConfig,
 };
-use futures::StreamExt;
+use futures::{FutureExt, StreamExt};
 use harness_core::{
     ExecutorConfig, Id,
     bench::BenchOutput,
@@ -18,11 +22,9 @@ use harness_core::{
     rpc::{BenchCmd, TestCmd},
     test::{TestOutput, TestStatus},
 };
+use tracing::{debug, error};
 
 use crate::{Target, log::parse_rust_log, network::Namespace, rpc::Rpc};
-
-#[cfg(feature = "debug")]
-use crate::debug_prelude::*;
 
 pub struct Executor {
     ns: Namespace,
@@ -78,34 +80,18 @@ impl Executor {
                     Id::One => self.config.network().rpc_1,
                 };
 
-                let mut args = vec![
-                    "ip".into(),
-                    "netns".into(),
-                    "exec".into(),
-                    self.ns.name().into(),
-                    "env".into(),
-                    format!("CONFIG={}", serde_json::to_string(&self.config)?),
-                ];
+                // NOTE: repro-mode patch — run directly on loopback, no netns.
+                let mut args = vec![format!("CONFIG={}", serde_json::to_string(&self.config)?)];
 
-                if cfg!(feature = "debug") {
-                    let level = &std::env::var("RUST_LOG").unwrap_or("debug".to_string());
-                    args.push("env".into());
-                    args.push(format!("RUST_LOG={}", level));
-                };
+                let level = &std::env::var("RUST_LOG").unwrap_or("info".to_string());
+                args.push("env".into());
+                args.push(format!("RUST_LOG={}", level));
 
                 args.push(executor_path.to_str().expect("valid path").into());
 
-                let process = duct::cmd("sudo", args);
+                let process = duct::cmd("env", args);
 
-                let process = if !cfg!(feature = "debug") {
-                    process
-                        .stdout_capture()
-                        .stderr_capture()
-                        .unchecked()
-                        .start()?
-                } else {
-                    process.unchecked().start()?
-                };
+                let process = process.unchecked().start()?;
 
                 let rpc = Rpc::new_native(rpc_addr).await?;
 
@@ -119,10 +105,6 @@ impl Executor {
                 let chrome_path = chromiumoxide::detection::default_executable(Default::default())
                     .map_err(|_| anyhow!("failed to detect chrome path"))?;
 
-                let rpc_addr = match self.config.id() {
-                    Id::Zero => self.config.network().rpc_0,
-                    Id::One => self.config.network().rpc_1,
-                };
                 let (wasm_addr, wasm_port) = self.config.network().wasm;
 
                 // Create a temporary directory for the browser profile.
@@ -131,33 +113,26 @@ impl Executor {
 
                 let headed = !self.display_env.is_empty();
 
-                // Build command args based on headed/headless mode
-                let mut args: Vec<String> = vec![
-                    "ip".into(),
-                    "netns".into(),
-                    "exec".into(),
-                    self.ns.name().into(),
-                ];
+                // NOTE: repro-mode patch — run directly on loopback, no
+                // netns. Chrome's devtools HTTP server only binds to real
+                // 127.0.0.1 by default, so control it there instead of via
+                // rpc_addr (which may be a different loopback address in
+                // the 127.0.0.0/8 subnet we use to avoid netns). Also add
+                // --no-startup-window: without it Chrome opens a default New
+                // Tab Page whose One Google Bar iframe target has a
+                // "type":"iframe" that can trip chromiumoxide's CDP parsing
+                // before we ever get to create our own page.
+                let mut args: Vec<String> = Vec::new();
 
                 if headed {
-                    // For headed mode: drop back to the current user and pass
-                    // display env vars This allows the
-                    // browser to connect to X11/Wayland while in the namespace
                     let user =
                         std::env::var("USER").context("USER environment variable not set")?;
                     args.extend(["sudo".into(), "-E".into(), "-u".into(), user, "env".into()]);
                     args.extend(self.display_env.clone());
-                }
-
-                args.push(chrome_path.to_string_lossy().into());
-                args.push(format!("--remote-debugging-port={PORT_BROWSER}"));
-
-                if headed {
-                    // Headed mode: no headless, add flags to suppress first-run
-                    // dialogs
+                    args.push(chrome_path.to_string_lossy().into());
                     args.extend(["--no-first-run".into(), "--no-default-browser-check".into()]);
                 } else {
-                    // Headless mode: original flags
+                    args.push(chrome_path.to_string_lossy().into());
                     args.extend([
                         "--headless".into(),
                         "--disable-dev-shm-usage".into(),
@@ -167,19 +142,23 @@ impl Executor {
                     ]);
                 }
 
-                args.extend([
-                    "--no-sandbox".into(),
-                    format!("--user-data-dir={tmp}"),
-                    "--allowed-ips=10.250.0.1".into(),
-                ]);
+                // NOTE: repro-mode patch — allow a parallel run on a
+                // different devtools port (default 8001).
+                let browser_port: u16 = std::env::var("HARNESS_BROWSER_PORT")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(PORT_BROWSER);
 
-                let process = duct::cmd("sudo", &args);
+                args.push(format!("--remote-debugging-port={browser_port}"));
+                args.push("--remote-debugging-address=127.0.0.1".into());
+                args.push("--no-startup-window".into());
 
-                let process = if !cfg!(feature = "debug") {
-                    process.stderr_capture().stdout_capture().start()?
-                } else {
-                    process.start()?
-                };
+                args.extend(["--no-sandbox".into(), format!("--user-data-dir={tmp}")]);
+
+                let program = args.remove(0);
+                let process = duct::cmd(program, &args);
+
+                let process = process.start()?;
 
                 const TIMEOUT: usize = 10000;
                 const DELAY: usize = 100;
@@ -192,7 +171,7 @@ impl Executor {
 
                 let (browser, mut handler) = loop {
                     match Browser::connect_with_config(
-                        format!("http://{}:{}", rpc_addr.0, PORT_BROWSER),
+                        format!("http://127.0.0.1:{browser_port}"),
                         config.clone(),
                     )
                     .await
@@ -228,10 +207,8 @@ impl Executor {
                     .new_page(&format!("http://{wasm_addr}:{wasm_port}/index.html"))
                     .await?;
 
-                #[cfg(feature = "debug")]
                 tokio::spawn(register_listeners(page.clone()).await?);
 
-                #[cfg(feature = "debug")]
                 async fn register_listeners(page: Page) -> Result<impl Future<Output = ()>> {
                     let mut logs = page.event_listener::<EventEntryAdded>().await?.fuse();
                     let mut exceptions =
@@ -269,16 +246,15 @@ impl Executor {
                     .await?;
                 page.wait_for_navigation().await?;
                 page.bring_to_front().await?;
+                // NOTE: repro-mode patch — evaluate() can race the
+                // post-reload execution context and fail with "Cannot find
+                // context with specified id". Give it a moment to settle.
+                tokio::time::sleep(Duration::from_millis(500)).await;
 
                 // Build logging config from RUST_LOG environment variable
-                let logging_config_js = if cfg!(feature = "debug") {
-                    let rust_log =
-                        std::env::var("RUST_LOG").unwrap_or_else(|_| "debug".to_string());
-                    let logging_config = parse_rust_log(&rust_log);
-                    serde_json::to_string(&logging_config)?
-                } else {
-                    "null".to_string()
-                };
+                let rust_log = std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_string());
+                let logging_config = parse_rust_log(&rust_log);
+                let logging_config_js = serde_json::to_string(&logging_config)?;
 
                 page.evaluate(format!(
                     r#"

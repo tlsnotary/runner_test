@@ -6446,6 +6446,7 @@ dependencies = [
 [[package]]
 name = "tlsn-mux"
 version = "0.1.0"
+source = "git+https://github.com/tlsnotary/tlsn-utils?rev=ed192916290f1a718596b0b01ffa4b33982232ac#ed192916290f1a718596b0b01ffa4b33982232ac"
 dependencies = [
  "blake3",
  "futures",
@@ -7489,8 +7490,6 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 [[package]]
 name = "ws_stream_wasm"
 version = "0.7.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6c173014acad22e83f16403ee360115b38846fe754e735c5d9d3803fe70c6abc"
 dependencies = [
  "async_io_stream",
  "futures",

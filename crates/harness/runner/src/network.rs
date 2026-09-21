@@ -218,19 +218,15 @@ impl Network {
     }
 
     /// Sets the configuration of the protocol interfaces.
-    pub fn set_proto_config(&self, bandwidth: usize, delay: usize) -> Result<()> {
-        self.veth_proto_0.0.set_egress(bandwidth, delay)?;
-        self.veth_proto_1.0.set_egress(bandwidth, delay)?;
-
+    pub fn set_proto_config(&self, _bandwidth: usize, _delay: usize) -> Result<()> {
+        // NOTE: repro-mode patch — skipped, no netns/veth is set up (see
+        // executor.rs, server_fixture.rs, wasm_server.rs).
         Ok(())
     }
 
     /// Sets the configuration of the app interfaces.
-    pub fn set_app_config(&self, bandwidth: usize, delay: usize) -> Result<()> {
-        self.veth_app.0.set_egress(bandwidth, delay)?;
-        self.veth_app_0.0.set_egress(bandwidth, delay)?;
-        self.veth_app_1.0.set_egress(bandwidth, delay)?;
-
+    pub fn set_app_config(&self, _bandwidth: usize, _delay: usize) -> Result<()> {
+        // NOTE: repro-mode patch — skipped, no netns/veth is set up.
         Ok(())
     }
 
