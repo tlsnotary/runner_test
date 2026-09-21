@@ -47,6 +47,7 @@ on:
         options:
           - 'trace'
           - 'debug'
+          - 'info'
           - 'off'
       build_mode:
         description: 'Harness build mode (release = ./build.sh, no debug feature/logging config sent to wasm)'
