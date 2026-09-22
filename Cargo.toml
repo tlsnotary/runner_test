@@ -68,21 +68,21 @@ tlsn-sdk-core = { path = "crates/sdk-core" }
 tlsn-wasm = { path = "crates/wasm" }
 tlsn = { path = "crates/tlsn" }
 
-mpz-circuits = { git = "https://github.com/tlsnotary/mpz-1", rev = "8abac5df99f3ea9848e543c110e04f7a91c0d637" }
-mpz-circuits-data = { git = "https://github.com/tlsnotary/mpz-1", rev = "8abac5df99f3ea9848e543c110e04f7a91c0d637" }
-mpz-memory-core = { git = "https://github.com/tlsnotary/mpz-1", rev = "8abac5df99f3ea9848e543c110e04f7a91c0d637" }
-mpz-common = { git = "https://github.com/tlsnotary/mpz-1", rev = "8abac5df99f3ea9848e543c110e04f7a91c0d637" }
-mpz-core = { git = "https://github.com/tlsnotary/mpz-1", rev = "8abac5df99f3ea9848e543c110e04f7a91c0d637" }
-mpz-vm-core = { git = "https://github.com/tlsnotary/mpz-1", rev = "8abac5df99f3ea9848e543c110e04f7a91c0d637" }
-mpz-garble = { git = "https://github.com/tlsnotary/mpz-1", rev = "8abac5df99f3ea9848e543c110e04f7a91c0d637" }
-mpz-garble-core = { git = "https://github.com/tlsnotary/mpz-1", rev = "8abac5df99f3ea9848e543c110e04f7a91c0d637" }
-mpz-ole = { git = "https://github.com/tlsnotary/mpz-1", rev = "8abac5df99f3ea9848e543c110e04f7a91c0d637" }
-mpz-ot = { git = "https://github.com/tlsnotary/mpz-1", rev = "8abac5df99f3ea9848e543c110e04f7a91c0d637" }
-mpz-share-conversion = { git = "https://github.com/tlsnotary/mpz-1", rev = "8abac5df99f3ea9848e543c110e04f7a91c0d637" }
-mpz-fields = { git = "https://github.com/tlsnotary/mpz-1", rev = "8abac5df99f3ea9848e543c110e04f7a91c0d637" }
-mpz-zk = { git = "https://github.com/tlsnotary/mpz-1", rev = "8abac5df99f3ea9848e543c110e04f7a91c0d637" }
-mpz-hash = { git = "https://github.com/tlsnotary/mpz-1", rev = "8abac5df99f3ea9848e543c110e04f7a91c0d637", default-features = false }
-mpz-ideal-vm = { git = "https://github.com/tlsnotary/mpz-1", rev = "8abac5df99f3ea9848e543c110e04f7a91c0d637" }
+mpz-circuits = { git = "https://github.com/tlsnotary/mpz2", rev = "38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9" }
+mpz-circuits-data = { git = "https://github.com/tlsnotary/mpz2", rev = "38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9" }
+mpz-memory-core = { git = "https://github.com/tlsnotary/mpz2", rev = "38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9" }
+mpz-common = { git = "https://github.com/tlsnotary/mpz2", rev = "38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9" }
+mpz-core = { git = "https://github.com/tlsnotary/mpz2", rev = "38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9" }
+mpz-vm-core = { git = "https://github.com/tlsnotary/mpz2", rev = "38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9" }
+mpz-garble = { git = "https://github.com/tlsnotary/mpz2", rev = "38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9" }
+mpz-garble-core = { git = "https://github.com/tlsnotary/mpz2", rev = "38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9" }
+mpz-ole = { git = "https://github.com/tlsnotary/mpz2", rev = "38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9" }
+mpz-ot = { git = "https://github.com/tlsnotary/mpz2", rev = "38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9" }
+mpz-share-conversion = { git = "https://github.com/tlsnotary/mpz2", rev = "38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9" }
+mpz-fields = { git = "https://github.com/tlsnotary/mpz2", rev = "38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9" }
+mpz-zk = { git = "https://github.com/tlsnotary/mpz2", rev = "38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9" }
+mpz-hash = { git = "https://github.com/tlsnotary/mpz2", rev = "38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9", default-features = false }
+mpz-ideal-vm = { git = "https://github.com/tlsnotary/mpz2", rev = "38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9" }
 
 futures-plex = { git = "https://github.com/tlsnotary/tlsn-utils", rev = "ed192916290f1a718596b0b01ffa4b33982232ac" }
 rangeset = { version = "0.4" }
@@ -174,9 +174,7 @@ webpki-root-certs = { version = "1.0" }
 ws_stream_wasm = { version = "0.7.5" }
 zeroize = { version = "1.8" }
 
-# TEMPORARY: vendored ws_stream_wasm with a fix for messages arriving
-# between handshake and WsStream construction being silently dropped.
-# Upstream: https://github.com/najamelan/ws_stream_wasm (no issue tracker).
-# Remove once fixed upstream.
+# ws_stream_wasm with the fix for messages arriving between handshake and
+# WsStream construction being silently dropped, from the tlsnotary org fork.
 [patch.crates-io]
-ws_stream_wasm = { path = "vendor/ws_stream_wasm" }
+ws_stream_wasm = { git = "https://github.com/tlsnotary/ws_stream_wasm", rev = "08808cc5e9667e9fc3678898b14e7eddc1d0f940" }
