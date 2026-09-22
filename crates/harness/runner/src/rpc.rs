@@ -89,6 +89,7 @@ impl Rpc {
     }
 
     pub async fn bench(&mut self, bench: BenchCmd) -> io::Result<Result<BenchOutput>> {
+        tracing::debug!("iter-boundary: rpc send bench cmd");
         let output = match &mut self.0 {
             Inner::Native { io } => {
                 io.send(Cmd::Bench(bench)).await?;
@@ -96,6 +97,7 @@ impl Rpc {
             }
             Inner::Browser { page } => browser_cmd(page, Cmd::Bench(bench)).await?,
         };
+        tracing::debug!("iter-boundary: rpc bench cmd output received");
 
         Ok(match output {
             Ok(output) => output.try_into_bench().map_err(RpcError::from),

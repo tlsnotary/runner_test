@@ -388,6 +388,14 @@ pub async fn main() -> Result<()> {
 
                 debug!("Starting bench in group {:?}", config.group);
 
+                tracing::info!(
+                    "iter-boundary: iteration {}/{} start group={:?} proxy={}",
+                    idx + 1,
+                    benches.len(),
+                    config.group,
+                    config.proxy
+                );
+
                 let (output, _) = tokio::try_join!(
                     runner.exec_p.bench(BenchCmd {
                         config: config.clone(),
@@ -398,6 +406,12 @@ pub async fn main() -> Result<()> {
                         role: Role::Verifier,
                     })
                 )?;
+
+                tracing::info!(
+                    "iter-boundary: iteration {}/{} done",
+                    idx + 1,
+                    benches.len()
+                );
 
                 let BenchOutput::Prover { metrics } = output else {
                     panic!("expected prover output");
@@ -473,17 +487,6 @@ pub async fn main() -> Result<()> {
             });
 
             print_bench_summary(&all_stats);
-
-            // NOTE: repro-mode patch — set HOLD_BROWSER=1 to keep the
-            // browser (and its devtools port) alive after the bench
-            // finishes, so its memory state can be inspected via CDP.
-            // Ctrl-C (or killing the runner process) releases it.
-            if std::env::var("HOLD_BROWSER").as_deref() == Ok("1") {
-                eprintln!(
-                    "HOLD_BROWSER=1: bench complete, holding browser open. Press Ctrl-C to exit."
-                );
-                tokio::signal::ctrl_c().await?;
-            }
         }
         Command::Serve {} => {
             runner.start_services().await?;

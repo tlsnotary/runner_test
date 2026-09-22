@@ -45,15 +45,7 @@ impl NetworkConfig {
         Self {
             subnet,
             host: hosts.next().unwrap(),
-            wasm: (
-                Ipv4Addr::new(127, 0, 0, 1),
-                // NOTE: repro-mode patch — allow a parallel run on a
-                // different port (default 8080).
-                std::env::var("HARNESS_WASM_PORT")
-                    .ok()
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(PORT_WASM_SERVER),
-            ),
+            wasm: (Ipv4Addr::new(127, 0, 0, 1), PORT_WASM_SERVER),
             proto_proxy: (hosts.next().unwrap(), PORT_PROXY),
             app_proxy: (hosts.next().unwrap(), PORT_PROXY),
             rpc_0: (hosts.next().unwrap(), PORT_RPC),

@@ -1,9 +1,0 @@
-[[group]]
-name = "repro"
-bandwidth = 1000
-protocol_latency = 0
-upload-size = 512
-download-size = 512
-
-[[bench]]
-group = "repro"

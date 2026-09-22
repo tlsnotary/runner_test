@@ -14,10 +14,7 @@ pub struct Cli {
     #[arg(long, default_value = "native")]
     pub target: Target,
     /// Subnet to assign harness network interfaces.
-    // NOTE: repro-mode patch — default changed to a loopback range since
-    // netns/veth is no longer set up; 127.0.0.0/8 is routable without any
-    // extra host configuration.
-    #[arg(long, default_value = "127.1.0.0/24", env = "SUBNET")]
+    #[arg(long, default_value = "10.250.0.0/24", env = "SUBNET")]
     pub subnet: Ipv4Net,
     /// Run browser in headed mode (visible window) for debugging.
     /// Works with both X11 and Wayland.

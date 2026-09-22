@@ -20,6 +20,7 @@ futures = { workspace = true }
 serio = { workspace = true }
 serde_json = { workspace = true }
 anyhow = { workspace = true }
+tracing = { workspace = true }
 web-time = { workspace = true }
 http-body-util = { workspace = true }
 hyper = { workspace = true, features = ["client", "http1"] }
@@ -30,7 +31,6 @@ tokio-util = { workspace = true, features = ["compat"] }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-tracing = { workspace = true }
 wasm-bindgen = { workspace = true }
 tlsn-wasm = { workspace = true }
 tlsn-sdk-core = { workspace = true, features = ["wasm"] }

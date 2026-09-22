@@ -43,20 +43,31 @@ mod native {
         net::{TcpListener, TcpStream},
     };
     use tokio_util::compat::TokioAsyncReadCompatExt;
+    use tracing::{debug, info};
 
     impl IoProvider {
         /// Provides a connection to the server.
         pub async fn provide_server_io(&self) -> Result<impl Io> {
-            TcpStream::connect(self.config.app)
+            info!(
+                "iter-boundary: server io connect start addr={:?}",
+                self.config.app
+            );
+            let io = TcpStream::connect(self.config.app)
                 .await
                 .map(|io| io.compat())
-                .map_err(anyhow::Error::from)
+                .map_err(anyhow::Error::from)?;
+            info!("iter-boundary: server io connected");
+            Ok(io)
         }
 
         /// Provides a connection to the peer.
         pub async fn provide_proto_io(&self) -> Result<impl Io> {
             match self.mode {
                 IoMode::Client => {
+                    info!(
+                        "iter-boundary: proto io connect start addr={:?}",
+                        self.config.proto_1
+                    );
                     // It might take a bit for the peer to start up, so we retry
                     // a few times.
                     let mut retries = 0;
@@ -66,8 +77,12 @@ mod native {
                             .inspect(|io| io.set_nodelay(true).unwrap())
                             .map(|io| io.compat())
                         {
-                            Ok(io) => return Ok(io),
+                            Ok(io) => {
+                                info!("iter-boundary: proto io connected");
+                                return Ok(io);
+                            }
                             Err(e) if e.kind() == ErrorKind::ConnectionRefused => {
+                                debug!(retries, "proto connect refused, retrying");
                                 tokio::time::sleep(Duration::from_millis(RETRY_DELAY_MS as u64))
                                     .await;
                                 retries += 1;
@@ -80,12 +95,18 @@ mod native {
                     }
                 }
                 IoMode::Server => {
+                    info!(
+                        "iter-boundary: proto listen start addr={:?}",
+                        self.config.proto_1
+                    );
                     let listener = TcpListener::bind(self.config.proto_1).await?;
+                    info!("iter-boundary: proto listening, awaiting accept");
                     let (mut io, _) = listener.accept().await?;
                     io.set_nodelay(true).unwrap();
                     // Confirm to the peer that this is a genuine connection
                     // (see CONNECT_SENTINEL doc comment).
                     io.write_all(&[CONNECT_SENTINEL]).await?;
+                    info!("iter-boundary: proto accepted, sentinel written");
                     Ok(io.compat())
                 }
             }
@@ -100,6 +121,7 @@ mod wasm {
     use anyhow::{Result, anyhow};
     use futures::AsyncReadExt;
     use std::time::Duration;
+    use tracing::{debug, info};
     use web_time::Instant;
 
     const CONNECT_TIMEOUT_MS: u64 = 2000;
@@ -115,7 +137,9 @@ mod wasm {
                 &self.config.app.0,
                 self.config.app.1,
             );
+            info!("iter-boundary: server ws connect start");
             let (_, io) = ws_stream_wasm::WsMeta::connect(url, None).await?;
+            info!("iter-boundary: server ws handshake done");
 
             Ok(io.into_io())
         }
@@ -131,6 +155,7 @@ mod wasm {
             );
             let deadline = Instant::now() + Duration::from_millis(CONNECT_TIMEOUT_MS);
 
+            info!("iter-boundary: proto ws connect start");
             let io = loop {
                 // Connect to the websocket relay. Note this only confirms a
                 // WS handshake with the relay itself: the relay completes
@@ -138,6 +163,7 @@ mod wasm {
                 // downstream TCP connect to the verifier, so it is not a
                 // signal that the verifier is reachable.
                 let (_, ws) = ws_stream_wasm::WsMeta::connect(url.clone(), None).await?;
+                debug!("proto ws handshake done, awaiting connect sentinel");
                 let mut io = ws.into_io();
 
                 // Wait for the verifier's connect sentinel, which the relay
@@ -146,8 +172,12 @@ mod wasm {
                 // WS and the read below errors out.
                 let mut sentinel = [0u8; 1];
                 match io.read_exact(&mut sentinel).await {
-                    Ok(()) if sentinel[0] == CONNECT_SENTINEL => break io,
+                    Ok(()) if sentinel[0] == CONNECT_SENTINEL => {
+                        info!("iter-boundary: proto sentinel received, connection established");
+                        break io;
+                    }
                     _ => {
+                        debug!("sentinel wait failed, retrying");
                         if Instant::now() >= deadline {
                             return Err(anyhow!(
                                 "verifier did not accept connection within {CONNECT_TIMEOUT_MS}ms"

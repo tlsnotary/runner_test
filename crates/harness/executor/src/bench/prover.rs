@@ -16,6 +16,7 @@ use tlsn::{
     webpki::{CertificateDer, RootCertStore},
 };
 use tlsn_server_fixture_certs::{CA_CERT_DER, SERVER_DOMAIN};
+use tracing::{debug, info};
 
 use crate::{
     IoProvider,
@@ -24,7 +25,9 @@ use crate::{
 };
 
 pub async fn bench_prover(provider: &IoProvider, config: &Bench) -> Result<ProverMetrics> {
+    info!("prover iter-boundary: start, acquiring proto io");
     let verifier_io = Meter::new(provider.provide_proto_io().await?);
+    info!("prover iter-boundary: proto io established, creating session");
 
     let sent = verifier_io.sent();
     let recv = verifier_io.recv();
@@ -61,7 +64,9 @@ pub async fn bench_prover(provider: &IoProvider, config: &Bench) -> Result<Prove
         let commit_config = ProxyTlsConfig::builder()
             .server_name(DnsName::try_from(SERVER_DOMAIN)?)
             .build()?;
+        debug!("prover: proxy commit start");
         let prover = prover.commit(commit_config).await?;
+        debug!("prover: proxy commit done");
 
         time_preprocess = time_start.elapsed().as_millis();
         time_start_online = web_time::Instant::now();
@@ -97,15 +102,21 @@ pub async fn bench_prover(provider: &IoProvider, config: &Bench) -> Result<Prove
                 .max_recv_data(config.download_size + RECV_PADDING)
                 .build()?
         };
+        debug!("prover: mpc commit start");
         let prover = prover.commit(commit_config).await?;
+        debug!("prover: mpc commit done");
 
         time_preprocess = time_start.elapsed().as_millis();
         time_start_online = web_time::Instant::now();
         uploaded_preprocess = sent.load(Ordering::Relaxed);
         downloaded_preprocess = recv.load(Ordering::Relaxed);
 
-        let (mut conn, prover) =
-            prover.connect(tls_client_config, provider.provide_server_io().await?)?;
+        let (mut conn, prover) = {
+            info!("prover iter-boundary: acquiring server io");
+            let server_io = provider.provide_server_io().await?;
+            info!("prover iter-boundary: server io established, connecting TLS");
+            prover.connect(tls_client_config, server_io)?
+        };
 
         let (_, prover) = futures::try_join!(
             async {
@@ -154,6 +165,7 @@ pub async fn bench_prover(provider: &IoProvider, config: &Bench) -> Result<Prove
     prover.prove(&prove_config).await?;
     prover.close().await?;
     handle.close();
+    info!("prover iter-boundary: done, connection closed");
 
     let time_total = time_start.elapsed().as_millis();
 
