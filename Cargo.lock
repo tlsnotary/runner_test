@@ -3866,7 +3866,6 @@ dependencies = [
 [[package]]
 name = "mpz-common"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
 dependencies = [
  "async-task",
  "async-trait",
@@ -3876,6 +3875,7 @@ dependencies = [
  "crossbeam-deque",
  "crossbeam-utils",
  "futures",
+ "log",
  "pin-project-lite",
  "pollster",
  "serde",

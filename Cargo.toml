@@ -187,3 +187,13 @@ ws_stream_wasm = { git = "https://github.com/tlsnotary/ws_stream_wasm", rev = "0
 # vendor/; do NOT cargo-update this entry, re-vendor from the tlsn-utils clone.
 [patch."https://github.com/tlsnotary/tlsn-utils"]
 tlsn-mux = { path = "vendor/tlsn-mux" }
+
+# Vendored instrumented mpz-common: mpz2@38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9
+# Adds the mpz-task / mpz-pool diagnostics: task start/end keyed by context id
+# (a start with no matching end = a task that never completed), pool
+# queued/inflight/busy counters on every task line, a 5s heartbeat (native),
+# and a warning when a worker parks with tasks still queued. Gated on DEBUG
+# logging so it is a no-op otherwise. Local path copy under vendor/; do NOT
+# cargo-update this entry, re-vendor from the mpz2 checkout.
+[patch."https://github.com/tlsnotary/mpz2"]
+mpz-common = { path = "vendor/mpz-common" }
