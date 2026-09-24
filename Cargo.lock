@@ -4066,13 +4066,13 @@ dependencies = [
 [[package]]
 name = "mpz-ot"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
 dependencies = [
  "async-trait",
  "cfg-if",
  "enum-try-as-inner",
  "futures",
  "itybity 0.3.3",
+ "log",
  "mpz-cointoss",
  "mpz-common",
  "mpz-core",

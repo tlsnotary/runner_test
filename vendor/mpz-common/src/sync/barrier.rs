@@ -37,18 +37,44 @@ impl AdaptiveBarrier {
 
             // Early return if this is the only instance.
             if state.alive == 1 {
+                log::debug!(
+                    "mpz-barrier id={} wait: sole instance -> leader (arrived={} expected={})",
+                    self.id,
+                    state.arrived,
+                    state.expected
+                );
                 return BarrierResult::Leader(Waiters::empty());
             }
 
             if !state.is_pending() {
                 state.start();
+                log::debug!(
+                    "mpz-barrier id={} wait: start alive={} arrived={} expected={}",
+                    self.id,
+                    state.alive,
+                    state.arrived,
+                    state.expected
+                );
             } else {
                 state.arrive();
+                log::debug!(
+                    "mpz-barrier id={} wait: arrive alive={} arrived={} expected={}",
+                    self.id,
+                    state.alive,
+                    state.arrived,
+                    state.expected
+                );
             }
 
             let recv = state.wait(self.id);
 
             if state.is_ready() {
+                log::debug!(
+                    "mpz-barrier id={} wait: ready, electing leader (arrived={} expected={})",
+                    self.id,
+                    state.arrived,
+                    state.expected
+                );
                 state.wake_leader();
             }
 
@@ -56,10 +82,20 @@ impl AdaptiveBarrier {
         };
 
         match recv.await {
-            Ok(result) => result,
+            Ok(result) => {
+                log::debug!(
+                    "mpz-barrier id={} wait: resolved leader={}",
+                    self.id,
+                    result.is_leader()
+                );
+                result
+            }
             // The only case where this can happen is if the leader drops the result,
             // in which case we can just proceed.
-            Err(_) => BarrierResult::Waiter,
+            Err(_) => {
+                log::debug!("mpz-barrier id={} wait: leader dropped, proceeding", self.id);
+                BarrierResult::Waiter
+            }
         }
     }
 }
@@ -180,6 +216,8 @@ impl State {
         self.id_next += 1;
         self.alive += 1;
 
+        log::debug!("mpz-barrier register id={} alive={}", id, self.alive);
+
         id
     }
 
@@ -190,6 +228,30 @@ impl State {
         if self.is_pending() {
             self.expected -= 1;
         }
+
+        // A deregistration can shrink `expected` down to `arrived`, making the
+        // barrier ready — but unlike `wait`, it never wakes the leader. If
+        // waiters are still parked here, the arrival of the last expected
+        // participant was a *drop* rather than a `wait`, and nobody will wake
+        // them: a deadlock.
+        if self.is_ready() && !self.waiters.is_empty() {
+            log::warn!(
+                "mpz-barrier deregister: barrier ready (arrived={} expected={}) but {} waiter(s) will NOT be woken (deadlock)",
+                self.arrived,
+                self.expected,
+                self.waiters.len()
+            );
+        }
+
+        log::debug!(
+            "mpz-barrier deregister alive={} arrived={} expected={} pending={} ready={} waiting={}",
+            self.alive,
+            self.arrived,
+            self.expected,
+            self.is_pending(),
+            self.is_ready(),
+            self.waiters.len()
+        );
     }
 
     fn arrive(&mut self) {
@@ -213,6 +275,11 @@ impl State {
 
         // Elect the waiter with the highest id as the leader.
         let leader = waiters.pop().expect("there should be at least one waiter");
+        log::debug!(
+            "mpz-barrier wake_leader: leader id={} waking {} waiter(s)",
+            leader.id,
+            waiters.len()
+        );
         leader
             .sender
             .send(BarrierResult::Leader(Waiters::new(waiters)))
