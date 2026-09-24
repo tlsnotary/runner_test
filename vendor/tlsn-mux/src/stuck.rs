@@ -46,9 +46,22 @@ pub(crate) enum Op {
 static PARKED: LazyLock<Mutex<BTreeMap<(u32, StreamId, Op), Instant>>> =
     LazyLock::new(|| Mutex::new(BTreeMap::new()));
 
+/// The tracker is DEBUG-only diagnostics, so it must cost nothing when DEBUG
+/// logging is disabled (e.g. test runs or production). Gating every entry
+/// point on this keeps the global `PARKED` lock out of the hot path whenever
+/// no one can observe the output — otherwise the extra cross-thread mutex
+/// perturbs timing-sensitive workloads.
+#[inline]
+fn enabled() -> bool {
+    log::log_enabled!(log::Level::Debug)
+}
+
 /// Record that `(conn, stream)` parked on `op`. Keeps the earliest park
 /// time when several handles share one stream.
 pub(crate) fn park(conn: Id, stream: StreamId, op: Op) {
+    if !enabled() {
+        return;
+    }
     PARKED
         .lock()
         .entry((conn.as_u32(), stream, op))
@@ -58,6 +71,9 @@ pub(crate) fn park(conn: Id, stream: StreamId, op: Op) {
 
 /// Clear the `(conn, stream, op)` entry, logging how long it was parked.
 pub(crate) fn unpark(conn: Id, stream: StreamId, op: Op) {
+    if !enabled() {
+        return;
+    }
     if let Some(since) = PARKED.lock().remove(&(conn.as_u32(), stream, op)) {
         log::debug!(
             "(Stream {conn}/{stream}): {op:?} unblocked after {:?}",
@@ -69,6 +85,9 @@ pub(crate) fn unpark(conn: Id, stream: StreamId, op: Op) {
 /// Clear every entry for `(conn, stream)`. Called when a handle drops; see
 /// the module docs for the merged-sibling caveat.
 pub(crate) fn clear(conn: Id, stream: StreamId) {
+    if !enabled() {
+        return;
+    }
     let conn = conn.as_u32();
     PARKED
         .lock()
@@ -77,6 +96,9 @@ pub(crate) fn clear(conn: Id, stream: StreamId) {
 
 /// Log every entry parked longer than [`STUCK_THRESHOLD`].
 pub fn report_overdue() {
+    if !enabled() {
+        return;
+    }
     for ((conn, stream, op), since) in PARKED.lock().iter() {
         let parked = since.elapsed();
         if parked >= STUCK_THRESHOLD {
