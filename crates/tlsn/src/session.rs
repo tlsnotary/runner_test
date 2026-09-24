@@ -53,7 +53,6 @@ where
         let mut mux_config = tlsn_mux::Config::default();
 
         mux_config.set_keep_alive(true);
-        mux_config.set_close_sync(true);
 
         let conn = tlsn_mux::Connection::new(io, mux_config);
         let handle = conn.handle().expect("handle should be available");

@@ -178,3 +178,9 @@ zeroize = { version = "1.8" }
 # WsStream construction being silently dropped, from the tlsnotary org fork.
 [patch.crates-io]
 ws_stream_wasm = { git = "https://github.com/tlsnotary/ws_stream_wasm", rev = "08808cc5e9667e9fc3678898b14e7eddc1d0f940" }
+
+# Vendored instrumented mux: tlsn-utils@instrument/mux-stuck-tracker
+# (8c29634, on top of PR 121 137dcfa). Local path copy under vendor/;
+# do NOT cargo-update this entry, re-vendor from the tlsn-utils clone.
+[patch."https://github.com/tlsnotary/tlsn-utils"]
+tlsn-mux = { path = "vendor/tlsn-mux" }
