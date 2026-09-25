@@ -190,19 +190,12 @@ ws_stream_wasm = { git = "https://github.com/tlsnotary/ws_stream_wasm", rev = "0
 [patch."https://github.com/tlsnotary/tlsn-utils"]
 tlsn-mux = { path = "vendor/tlsn-mux" }
 
-# Vendored instrumented mpz-common: mpz2@38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9
-# Adds the mpz-task / mpz-pool diagnostics: task start/end keyed by context id
-# (a start with no matching end = a task that never completed), pool
-# queued/inflight/busy counters on every task line, a 5s heartbeat (native),
-# and a warning when a worker parks with tasks still queued. Gated on DEBUG
-# logging so it is a no-op otherwise. Local path copy under vendor/; do NOT
-# cargo-update this entry, re-vendor from the mpz2 checkout.
-#
-# mpz-ot adds the COT/RCOT flush-chain diagnostics for the f7c7 stall: entry/
-# exit probes through DerandCOT* -> SharedRCOT* -> kos -> chou_orlandi, the
-# AdaptiveBarrier internals (start/arrive/deregister/wake_leader + a warning
-# when deregister makes the barrier ready without waking waiters), and the
-# barrier/inner-lock transitions in SharedRCOT::flush. Same gating.
+# Vendored clean mpz-ot: mpz2 PR 447 (fix/shared-rcot-flush-race) applied on top
+# of the pinned rev 38a1de1, NO instrumentation. Only rcot/shared/{sender,
+# receiver}.rs differ from upstream. mpz-common is NOT vendored here: this
+# branch is the clean one, so upstream mpz-common from git is used. Local path
+# copy under vendor/; do NOT cargo-update this entry, re-vendor from the mpz2
+# checkout. The instrumented mpz variants live on runner_test
+# mpz-instrument-mux-stuck.
 [patch."https://github.com/tlsnotary/mpz2"]
-mpz-common = { path = "vendor/mpz-common" }
 mpz-ot = { path = "vendor/mpz-ot" }

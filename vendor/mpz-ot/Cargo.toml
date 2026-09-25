@@ -33,7 +33,7 @@ serio = "0.2"
 cfg-if = "1"
 tokio = { version = "1", default-features = false, features = ["sync"] }
 
-# Vendored instrumentation: COT/RCOT flush-chain diagnostics use `log`.
-# All other entries are inlined from the mpz2 workspace (the workspace is not
-# vendored); dev-dependencies and benchmarks are stripped.
-log = "0.4"
+# Vendored clean mpz-ot: mpz2 PR 447 (fix/shared-rcot-flush-race) applied on
+# top of the pinned rev, no instrumentation. Entries are inlined from the mpz2
+# workspace (the workspace is not vendored); dev-dependencies and benchmarks
+# are stripped.

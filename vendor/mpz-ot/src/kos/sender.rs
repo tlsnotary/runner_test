@@ -112,13 +112,11 @@ where
     }
 
     async fn flush(&mut self, ctx: &mut Context) -> Result<(), Self::Error> {
-        log::debug!("mpz-kos-sender flush enter");
         let mut sender = match self.state.take() {
             State::Initialized {
                 mut base_ot,
                 sender,
             } => {
-                log::debug!("mpz-kos-sender flush: performing base OT");
                 let choices = sender.delta().into_lsb0_vec();
                 let seeds = base_ot.queue_recv_ot(&choices).map_err(Error::base_ot)?;
                 base_ot.flush(ctx).await.map_err(Error::base_ot)?;
@@ -127,7 +125,6 @@ where
 
                 let seeds = seeds.try_into().expect("seeds should be 128 long");
 
-                log::debug!("mpz-kos-sender flush: base OT done");
                 sender.setup(seeds)
             }
             State::Extension(sender) => sender,
@@ -136,17 +133,14 @@ where
 
         if !sender.wants_extend() {
             self.state = State::Extension(sender);
-            log::debug!("mpz-kos-sender flush exit (no extension)");
             return Ok(());
         }
 
-        log::debug!("mpz-kos-sender flush: draining extension");
         while sender.wants_extend() {
             let extend = ctx.io_mut().expect_next().await?;
             sender.extend(extend)?;
         }
 
-        log::debug!("mpz-kos-sender flush: sending check seed");
         let seed = sender.check_start();
         ctx.io_mut().send(seed).await?;
 
@@ -156,7 +150,6 @@ where
 
         self.state = State::Extension(sender);
 
-        log::debug!("mpz-kos-sender flush exit");
         Ok(())
     }
 }

@@ -110,7 +110,6 @@ where
     }
 
     async fn flush(&mut self, ctx: &mut Context) -> Result<(), Self::Error> {
-        log::debug!("mpz-kos-receiver flush enter");
         let mut receiver = match self.state.take() {
             State::Initialized {
                 mut base_ot,
@@ -122,10 +121,8 @@ where
                     (receiver.setup(seeds), seeds)
                 };
 
-                log::debug!("mpz-kos-receiver flush: performing base OT");
                 _ = base_ot.queue_send_ot(&seeds).map_err(Error::base_ot)?;
                 base_ot.flush(ctx).await.map_err(Error::base_ot)?;
-                log::debug!("mpz-kos-receiver flush: base OT done");
 
                 receiver
             }
@@ -135,17 +132,14 @@ where
 
         if !receiver.wants_extend() {
             self.state = State::Extension(receiver);
-            log::debug!("mpz-kos-receiver flush exit (no extension)");
             return Ok(());
         }
 
-        log::debug!("mpz-kos-receiver flush: draining extension");
         while receiver.wants_extend() {
             let extend = receiver.extend()?;
             ctx.io_mut().send(extend).await?;
         }
 
-        log::debug!("mpz-kos-receiver flush: expecting chi seed");
         let chi_seed = ctx.io_mut().expect_next().await?;
         let receiver_check = receiver.check(chi_seed)?;
 
@@ -153,7 +147,6 @@ where
 
         self.state = State::Extension(receiver);
 
-        log::debug!("mpz-kos-receiver flush exit");
         Ok(())
     }
 }

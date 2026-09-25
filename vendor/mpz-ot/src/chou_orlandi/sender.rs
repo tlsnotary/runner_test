@@ -88,11 +88,9 @@ impl Flush for Sender {
     }
 
     async fn flush(&mut self, ctx: &mut Context) -> Result<(), Self::Error> {
-        log::debug!("mpz-co-sender flush enter");
         let mut sender = match self.state.take() {
             State::Initialized(sender) => {
                 let (setup, sender) = sender.setup();
-                log::debug!("mpz-co-sender flush: sending setup");
                 ctx.io_mut().send(setup).await?;
                 sender
             }
@@ -102,11 +100,9 @@ impl Flush for Sender {
 
         if !sender.wants_recv() {
             self.state = State::Setup(sender);
-            log::debug!("mpz-co-sender flush exit (nothing to recv)");
             return Ok(());
         }
 
-        log::debug!("mpz-co-sender flush: expecting payload");
         let payload = ctx.io_mut().expect_next().await?;
         let payload = sender.send(payload)?;
 
@@ -114,7 +110,6 @@ impl Flush for Sender {
 
         self.state = State::Setup(sender);
 
-        log::debug!("mpz-co-sender flush exit");
         Ok(())
     }
 }

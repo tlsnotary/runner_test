@@ -62,28 +62,17 @@ where
     }
 
     async fn flush(&mut self, ctx: &mut Context) -> Result<(), Self::Error> {
-        log::debug!(
-            "mpz-derand-cot-receiver flush enter rcot_wants={} adjust_wants={}",
-            self.core.rcot().wants_flush(),
-            self.wants_flush()
-        );
-
         if self.core.rcot().wants_flush() {
-            log::debug!("mpz-derand-cot-receiver: flushing inner rcot");
             self.core.rcot_mut().flush(ctx).await.map_err(Error::rcot)?;
-            log::debug!("mpz-derand-cot-receiver: inner rcot flushed");
         }
 
         if self.wants_flush() {
             let (derandomize, recv) = self.core.adjust()?;
-            log::debug!("mpz-derand-cot-receiver: sending derandomize");
             ctx.io_mut().send(derandomize).await?;
-            log::debug!("mpz-derand-cot-receiver: expecting adjust");
             let adjust = ctx.io_mut().expect_next().await?;
             recv.receive(adjust)?;
         }
 
-        log::debug!("mpz-derand-cot-receiver flush exit");
         Ok(())
     }
 }

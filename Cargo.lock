@@ -2660,7 +2660,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3490,7 +3490,7 @@ checksum = "3640c1c38b8e4e43584d8df18be5fc6b0aa314ce6ebf51b53313d4306cca8e46"
 dependencies = [
  "hermit-abi",
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3866,6 +3866,7 @@ dependencies = [
 [[package]]
 name = "mpz-common"
 version = "0.1.0-alpha.6"
+source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
 dependencies = [
  "async-task",
  "async-trait",
@@ -3875,7 +3876,6 @@ dependencies = [
  "crossbeam-deque",
  "crossbeam-utils",
  "futures",
- "log",
  "pin-project-lite",
  "pollster",
  "serde",
@@ -4072,7 +4072,6 @@ dependencies = [
  "enum-try-as-inner",
  "futures",
  "itybity 0.3.3",
- "log",
  "mpz-cointoss",
  "mpz-common",
  "mpz-core",
@@ -4336,7 +4335,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -7283,7 +7282,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
