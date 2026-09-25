@@ -15,7 +15,6 @@ use crate::{
     chunks::Chunks,
     connection::{self, StreamCommand, StreamRegistry, UserId, rtt::Rtt},
     frame::{Frame, header::StreamId},
-    stuck::{self, Op},
 };
 use flow_control::FlowController;
 use futures::{
@@ -163,17 +162,11 @@ impl Stream {
             return Poll::Ready(Ok(()));
         }
 
-        match self.sender.poll_ready(cx) {
-            Poll::Ready(Ok(())) => stuck::unpark(self.conn, self.stream_id, Op::CmdChannel),
-            Poll::Ready(Err(_)) => {
-                stuck::unpark(self.conn, self.stream_id, Op::CmdChannel);
-                return Poll::Ready(Err(self.write_zero_err()));
-            }
-            Poll::Pending => {
-                stuck::park(self.conn, self.stream_id, Op::CmdChannel);
-                return Poll::Pending;
-            }
-        }
+        ready!(
+            self.sender
+                .poll_ready(cx)
+                .map_err(|_| self.write_zero_err())?
+        );
 
         let mut shared = self.shared.lock();
         let Some(credit) = shared.next_window_update() else {
@@ -224,7 +217,6 @@ impl Stream {
                 return Poll::Ready(());
             }
             registry.register_slot_waker(cx.waker());
-            stuck::park(self.conn, self.stream_id, Op::ActivateSlot);
             return Poll::Pending;
         }
 
@@ -275,33 +267,22 @@ impl AsyncRead for Stream {
 
         if n > 0 {
             log::trace!("{}: read {} bytes", self, n);
-            if !shared.read_announced {
-                shared.read_announced = true;
-                log::debug!("{}: first read ({} bytes)", self, n);
-            }
-            stuck::unpark(self.conn, self.stream_id, Op::Read);
-            stuck::unpark(self.conn, self.stream_id, Op::CmdChannel);
             return Poll::Ready(Ok(n));
         }
 
         // Buffer is empty, check if sender is closed
         if !self.config.read_after_close && self.sender.is_closed() {
-            stuck::unpark(self.conn, self.stream_id, Op::Read);
-            stuck::unpark(self.conn, self.stream_id, Op::CmdChannel);
             return Poll::Ready(Ok(0));
         }
 
         // Buffer is empty, check if we can expect to read more data
         if !shared.state().can_read() {
             log::debug!("{}: eof", self);
-            stuck::unpark(self.conn, self.stream_id, Op::Read);
-            stuck::unpark(self.conn, self.stream_id, Op::CmdChannel);
             return Poll::Ready(Ok(0));
         }
 
         // Wait for more data
         shared.reader = Some(cx.waker().clone());
-        stuck::park(self.conn, self.stream_id, Op::Read);
         Poll::Pending
     }
 }
@@ -316,32 +297,22 @@ impl AsyncWrite for Stream {
         // first, applying backpressure if the slot limit is reached.
         ready!(self.poll_activate(cx));
 
-        match self.sender.poll_ready(cx) {
-            Poll::Ready(Ok(())) => stuck::unpark(self.conn, self.stream_id, Op::CmdChannel),
-            Poll::Ready(Err(_)) => {
-                stuck::unpark(self.conn, self.stream_id, Op::CmdChannel);
-                return Poll::Ready(Err(self.write_zero_err()));
-            }
-            Poll::Pending => {
-                stuck::park(self.conn, self.stream_id, Op::CmdChannel);
-                return Poll::Pending;
-            }
-        }
+        ready!(
+            self.sender
+                .poll_ready(cx)
+                .map_err(|_| self.write_zero_err())?
+        );
 
         let stream_id = self.stream_id;
         let body = {
             let mut shared = self.shared();
             if !shared.state().can_write() {
                 log::debug!("{}: can no longer write", self);
-                stuck::unpark(self.conn, self.stream_id, Op::WriteCredit);
-                stuck::unpark(self.conn, self.stream_id, Op::CmdChannel);
-                stuck::unpark(self.conn, self.stream_id, Op::ActivateSlot);
                 return Poll::Ready(Err(self.write_zero_err()));
             }
             if shared.send_window() == 0 {
                 log::trace!("{}: no more credit left", self);
                 shared.writer = Some(cx.waker().clone());
-                stuck::park(self.conn, self.stream_id, Op::WriteCredit);
                 return Poll::Pending;
             }
             let k = std::cmp::min(
@@ -371,39 +342,14 @@ impl AsyncWrite for Stream {
         if syn {
             self.shared().clear_syn_pending();
         }
-        {
-            let mut shared = self.shared();
-            if !shared.write_announced {
-                shared.write_announced = true;
-                log::debug!("{}: first write ({} bytes)", self, n);
-            }
-        }
         self.driver_waker.wake();
-        stuck::unpark(self.conn, self.stream_id, Op::WriteCredit);
-        stuck::unpark(self.conn, self.stream_id, Op::CmdChannel);
-        stuck::unpark(self.conn, self.stream_id, Op::ActivateSlot);
         Poll::Ready(Ok(n))
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context) -> Poll<io::Result<()>> {
-        match self
-            .sender
+        self.sender
             .poll_flush_unpin(cx)
             .map_err(|_| self.write_zero_err())
-        {
-            Poll::Ready(Ok(())) => {
-                stuck::unpark(self.conn, self.stream_id, Op::Flush);
-                Poll::Ready(Ok(()))
-            }
-            Poll::Ready(Err(e)) => {
-                stuck::unpark(self.conn, self.stream_id, Op::Flush);
-                Poll::Ready(Err(e))
-            }
-            Poll::Pending => {
-                stuck::park(self.conn, self.stream_id, Op::Flush);
-                Poll::Pending
-            }
-        }
     }
 
     fn poll_close(mut self: Pin<&mut Self>, cx: &mut Context) -> Poll<io::Result<()>> {
@@ -425,17 +371,11 @@ impl AsyncWrite for Stream {
             }
         }
 
-        match self.sender.poll_ready(cx) {
-            Poll::Ready(Ok(())) => stuck::unpark(self.conn, self.stream_id, Op::CmdChannel),
-            Poll::Ready(Err(_)) => {
-                stuck::unpark(self.conn, self.stream_id, Op::CmdChannel);
-                return Poll::Ready(Err(self.write_zero_err()));
-            }
-            Poll::Pending => {
-                stuck::park(self.conn, self.stream_id, Op::CmdChannel);
-                return Poll::Pending;
-            }
-        }
+        ready!(
+            self.sender
+                .poll_ready(cx)
+                .map_err(|_| self.write_zero_err())?
+        );
 
         log::trace!("{}: close", self);
         let cmd = StreamCommand::CloseStream {
@@ -453,7 +393,6 @@ impl AsyncWrite for Stream {
 
 impl Drop for Stream {
     fn drop(&mut self) {
-        stuck::clear(self.conn, self.stream_id);
         self.driver_waker.wake();
     }
 }
@@ -474,10 +413,6 @@ pub(crate) struct Shared {
     /// a stream the peer opened, which we adopt or are promoted into. Cleared
     /// once the opening frame reaches the connection.
     syn_pending: bool,
-    /// First-byte diagnostics: one DEBUG line on the first successful
-    /// read/write each (see `crate::stuck`), keeping log volume bounded.
-    read_announced: bool,
-    write_announced: bool,
 }
 
 impl Shared {
@@ -503,8 +438,6 @@ impl Shared {
             writer: None,
             activated: false,
             syn_pending: false,
-            read_announced: false,
-            write_announced: false,
         }
     }
 

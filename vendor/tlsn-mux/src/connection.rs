@@ -48,11 +48,6 @@ impl Id {
     pub(crate) fn random() -> Self {
         Id(rand::random())
     }
-
-    /// The raw numeric ID, for diagnostic keys.
-    pub(crate) fn as_u32(self) -> u32 {
-        self.0
-    }
 }
 
 impl fmt::Debug for Id {

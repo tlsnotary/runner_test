@@ -27,7 +27,6 @@
 mod chunks;
 mod error;
 mod frame;
-pub mod stuck;
 
 pub(crate) mod connection;
 mod tagged_stream;

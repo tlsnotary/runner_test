@@ -73,10 +73,6 @@ pub(crate) struct StreamRegistry {
     config: Arc<Config>,
     rtt: rtt::Rtt,
     accumulated_max_stream_windows: Arc<Mutex<usize>>,
-    /// Diagnostics: set once the driver (`Active`) is being torn down
-    /// (`prepare_close`/`drop_all_streams`). A `new_stream` observed with this
-    /// `true` is an orphan the driver can no longer service; logged at DEBUG.
-    driver_gone: bool,
 }
 
 impl StreamRegistry {
@@ -101,7 +97,6 @@ impl StreamRegistry {
             config,
             rtt,
             accumulated_max_stream_windows,
-            driver_gone: false,
         }
     }
 
@@ -122,24 +117,6 @@ impl StreamRegistry {
     fn wake_slot_waiters(&mut self) {
         for waker in self.slot_wakers.drain(..) {
             waker.wake();
-        }
-    }
-
-    /// DEBUG diagnostics: one line per known stream (active + inactive):
-    /// id, state, buffered bytes, parked reader/writer. Called at teardown
-    /// entry points before anything is mutated; the complement of this set
-    /// is the orphan set (streams opened after teardown).
-    fn log_snapshot(&self, ctx: &str) {
-        for (id, s) in self.streams.iter().chain(self.inactive.iter()) {
-            let shared = s.lock();
-            log::debug!(
-                "{}: teardown-snapshot {ctx}: stream={id} state={:?} buffered={} reader_parked={} writer_parked={}",
-                self.id,
-                shared.state(),
-                shared.buffer.len(),
-                shared.reader.is_some(),
-                shared.writer.is_some(),
-            );
         }
     }
 
@@ -195,42 +172,31 @@ impl StreamRegistry {
 
     fn new_stream(registry: &Arc<Mutex<StreamRegistry>>, user_id: &[u8]) -> Result<Stream> {
         let mut this = registry.lock();
-        let raw_user_id = user_id;
         let user_id = UserId::new(user_id)?;
         let stream_id = StreamId::new(user_id.as_bytes());
 
         // Adopt the canonical `Shared` if one already exists, otherwise create
         // a fresh inactive one. The handle never inserts into `streams`: a
         // stream becomes slot-eligible only when it first writes.
-        let (shared, source) = if let Some(existing) = this.streams.get(&stream_id) {
+        let shared = if let Some(existing) = this.streams.get(&stream_id) {
             log::trace!("{}/{}: merging with existing stream", this.id, stream_id);
-            (existing.clone(), "merge-active")
+            existing.clone()
         } else if let Some(existing) = this.inactive.get(&stream_id) {
             log::trace!(
                 "{}/{}: merging with existing inactive stream",
                 this.id,
                 stream_id
             );
-            (existing.clone(), "merge-inactive")
+            existing.clone()
         } else {
             let shared = this.make_shared();
             this.inactive.insert(stream_id, shared.clone());
-            (shared, "fresh")
+            shared
         };
 
         let stream = this.make_stream_with_shared(registry, stream_id, user_id, shared);
 
-        // `user_id` is the raw `ContextId` bytes; logging it lets the hashed
-        // `StreamId` be mapped back to a context. `driver_gone` marks opens
-        // that land after the driver has been torn down (orphans).
-        log::debug!(
-            "{}: new stream {} source={} driver_gone={} user_id={:02x?}",
-            this.id,
-            stream,
-            source,
-            this.driver_gone,
-            raw_user_id
-        );
+        log::debug!("{}: new stream {}", this.id, stream);
 
         this.driver_waker.wake();
 
@@ -491,8 +457,6 @@ impl<T: AsyncRead + AsyncWrite + Unpin> Active<T> {
         }
         let mut registry = self.registry.lock();
         let registry = &mut *registry;
-        registry.log_snapshot("prepare_close");
-        registry.driver_gone = true;
         for (id, s) in registry.streams.iter().chain(registry.inactive.iter()) {
             let mut shared = s.lock();
             shared.update_state(self.id, *id, State::RecvClosed);
@@ -565,8 +529,6 @@ impl<T: AsyncRead + AsyncWrite + Unpin> Active<T> {
 
             if self.socket.poll_ready_unpin(cx).is_ready() {
                 if let Some(frame) = self.registry.lock().rtt.next_ping() {
-                    // Periodic stuck-op report (DEBUG diagnostics).
-                    crate::stuck::report_overdue();
                     self.socket.start_send_unpin(frame.into())?;
                     continue;
                 }
@@ -942,8 +904,6 @@ impl<T> Active<T> {
         }
         let mut registry = self.registry.lock();
         let registry = &mut *registry;
-        registry.log_snapshot("drop_all_streams");
-        registry.driver_gone = true;
         let drained: Vec<_> = registry
             .streams
             .drain()

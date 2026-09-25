@@ -179,12 +179,14 @@ zeroize = { version = "1.8" }
 [patch.crates-io]
 ws_stream_wasm = { git = "https://github.com/tlsnotary/ws_stream_wasm", rev = "08808cc5e9667e9fc3678898b14e7eddc1d0f940" }
 
-# Vendored instrumented mux: tlsn-utils@instrument/mux-stuck-tracker-dev
-# (instrumentation rebased directly onto dev/ed19291, NOT on PR 121). Adds the
-# DEBUG stuck-op tracker (gated on debug logging being enabled so it is a
-# no-op otherwise), teardown snapshots, first-read/first-write lines, and
-# source/driver_gone/user_id annotations in new_stream. Local path copy under
-# vendor/; do NOT cargo-update this entry, re-vendor from the tlsn-utils clone.
+# Vendored mux: tlsn-utils@fix/mux-close-drain (dev/ed19291 + the close-drain
+# fix only, NO instrumentation). The only change vs upstream is the one-shot
+# `new_receiver_rx` drain at the top of prepare_close/drop_all_streams so frames
+# written on Handle-opened streams the driver had not adopted are flushed at
+# close. The instrumented variant lives on tlsn-utils
+# instrument/mux-stuck-tracker-dev and on the runner_test mpz-instrument-mux-stuck
+# branch; this branch is the clean one. Local path copy under vendor/; do NOT
+# cargo-update this entry, re-vendor from the tlsn-utils clone.
 [patch."https://github.com/tlsnotary/tlsn-utils"]
 tlsn-mux = { path = "vendor/tlsn-mux" }
 
