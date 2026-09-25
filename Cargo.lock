@@ -1666,7 +1666,7 @@ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 [[package]]
 name = "clmul"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "bytemuck",
  "cfg-if",
@@ -2828,7 +2828,7 @@ dependencies = [
 [[package]]
 name = "futures-plex"
 version = "0.1.0"
-source = "git+https://github.com/tlsnotary/tlsn-utils?rev=ed192916290f1a718596b0b01ffa4b33982232ac#ed192916290f1a718596b0b01ffa4b33982232ac"
+source = "git+https://github.com/tlsnotary/tlsn-utils?rev=67aab0bced6950530f960d89d866405e4557bd02#67aab0bced6950530f960d89d866405e4557bd02"
 dependencies = [
  "futures",
 ]
@@ -3752,7 +3752,7 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 [[package]]
 name = "matrix-transpose"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "thiserror 2.0.20",
 ]
@@ -3808,7 +3808,7 @@ dependencies = [
 [[package]]
 name = "mpz-circuits"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "mpz-circuits-core",
  "mpz-circuits-data",
@@ -3817,7 +3817,7 @@ dependencies = [
 [[package]]
 name = "mpz-circuits-core"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "bincode",
  "itybity 0.3.3",
@@ -3832,7 +3832,7 @@ dependencies = [
 [[package]]
 name = "mpz-circuits-data"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "bincode",
  "mpz-circuits-core",
@@ -3842,7 +3842,7 @@ dependencies = [
 [[package]]
 name = "mpz-cointoss"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "futures",
  "mpz-cointoss-core",
@@ -3855,7 +3855,7 @@ dependencies = [
 [[package]]
 name = "mpz-cointoss-core"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "mpz-core",
  "opaque-debug",
@@ -3866,7 +3866,7 @@ dependencies = [
 [[package]]
 name = "mpz-common"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "async-task",
  "async-trait",
@@ -3888,7 +3888,7 @@ dependencies = [
 [[package]]
 name = "mpz-core"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "aes 0.9.3",
  "bcs 0.2.1",
@@ -3913,7 +3913,7 @@ dependencies = [
 [[package]]
 name = "mpz-fields"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "crypto-bigint 0.7.5",
  "hybrid-array",
@@ -3930,7 +3930,7 @@ dependencies = [
 [[package]]
 name = "mpz-garble"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "async-trait",
  "derive_builder 0.20.2",
@@ -3956,7 +3956,7 @@ dependencies = [
 [[package]]
 name = "mpz-garble-core"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "aes 0.9.3",
  "bitvec",
@@ -3987,7 +3987,7 @@ dependencies = [
 [[package]]
 name = "mpz-hash"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "blake3",
  "itybity 0.3.3",
@@ -4000,7 +4000,7 @@ dependencies = [
 [[package]]
 name = "mpz-ideal-vm"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "async-trait",
  "futures",
@@ -4017,7 +4017,7 @@ dependencies = [
 [[package]]
 name = "mpz-memory-core"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "blake3",
  "futures",
@@ -4032,7 +4032,7 @@ dependencies = [
 [[package]]
 name = "mpz-ole"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "async-trait",
  "futures",
@@ -4050,7 +4050,7 @@ dependencies = [
 [[package]]
 name = "mpz-ole-core"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "hybrid-array",
  "itybity 0.3.3",
@@ -4066,6 +4066,7 @@ dependencies = [
 [[package]]
 name = "mpz-ot"
 version = "0.1.0-alpha.6"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "async-trait",
  "cfg-if",
@@ -4089,7 +4090,7 @@ dependencies = [
 [[package]]
 name = "mpz-ot-core"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "aes 0.9.3",
  "blake3",
@@ -4120,7 +4121,7 @@ dependencies = [
 [[package]]
 name = "mpz-share-conversion"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "async-trait",
  "mpz-common",
@@ -4136,7 +4137,7 @@ dependencies = [
 [[package]]
 name = "mpz-share-conversion-core"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "mpz-common",
  "mpz-core",
@@ -4150,7 +4151,7 @@ dependencies = [
 [[package]]
 name = "mpz-vm-core"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "async-trait",
  "futures",
@@ -4163,7 +4164,7 @@ dependencies = [
 [[package]]
 name = "mpz-zk"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "async-trait",
  "blake3",
@@ -4181,7 +4182,7 @@ dependencies = [
 [[package]]
 name = "mpz-zk-core"
 version = "0.1.0-alpha.6"
-source = "git+https://github.com/tlsnotary/mpz2?rev=38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9#38a1de1e51b795d20e14b16645c8e9e1b4ae6cf9"
+source = "git+https://github.com/tlsnotary/mpz2?rev=8f897838f4e24aff9da8e8b012e8ba35ae770141#8f897838f4e24aff9da8e8b012e8ba35ae770141"
 dependencies = [
  "blake3",
  "cfg-if",
@@ -5743,7 +5744,7 @@ dependencies = [
 [[package]]
 name = "spansy"
 version = "0.1.0"
-source = "git+https://github.com/tlsnotary/tlsn-utils?rev=ed192916290f1a718596b0b01ffa4b33982232ac#ed192916290f1a718596b0b01ffa4b33982232ac"
+source = "git+https://github.com/tlsnotary/tlsn-utils?rev=67aab0bced6950530f960d89d866405e4557bd02#67aab0bced6950530f960d89d866405e4557bd02"
 dependencies = [
  "bytes",
  "httparse",
@@ -6447,6 +6448,7 @@ dependencies = [
 [[package]]
 name = "tlsn-mux"
 version = "0.1.0"
+source = "git+https://github.com/tlsnotary/tlsn-utils?rev=67aab0bced6950530f960d89d866405e4557bd02#67aab0bced6950530f960d89d866405e4557bd02"
 dependencies = [
  "blake3",
  "futures",
@@ -7227,7 +7229,7 @@ dependencies = [
 [[package]]
 name = "websocket-relay"
 version = "0.1.0"
-source = "git+https://github.com/tlsnotary/tlsn-utils?rev=ed192916290f1a718596b0b01ffa4b33982232ac#ed192916290f1a718596b0b01ffa4b33982232ac"
+source = "git+https://github.com/tlsnotary/tlsn-utils?rev=67aab0bced6950530f960d89d866405e4557bd02#67aab0bced6950530f960d89d866405e4557bd02"
 dependencies = [
  "anyhow",
  "form_urlencoded",
