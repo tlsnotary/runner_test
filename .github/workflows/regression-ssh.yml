@@ -39,10 +39,20 @@ on:
           - native
           - browser
           - wasm
+      runner_size:
+        description: 'Self-hosted runner size'
+        required: true
+        default: 'l'
+        type: choice
+        options:
+          - s
+          - m
+          - l
+          - xl
 
 jobs:
   compare:
-    runs-on: [self-hosted-ghr, size-l-x64]
+    runs-on: ${{ fromJSON(format('["self-hosted-ghr", "size-{0}-x64"]', github.event.inputs.runner_size)) }}
     timeout-minutes: 300
 
     steps:

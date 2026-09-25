@@ -39,6 +39,7 @@ COMMIT1=""
 COMMIT2=""
 MODE=""
 TARGET=""
+SIZE=""
 ASSUME_YES=0
 NO_WAIT=0
 DRY_RUN=0
@@ -56,6 +57,7 @@ usage() {
   echo "  --mode MODE         quick|precise|confirm (default: quick)"
   echo "  --target TARGET     all|native|browser|wasm (default: all;"
   echo "                      browser = wasm-in-Chrome, wasm is an alias)"
+  echo "  --runner-size SIZE  s|m|l|xl (default: l)"
   echo "  --attach [RUN_ID]   Reuse already-launched run (default: newest active)"
   echo "                      instead of dispatching a new one"
   echo "  --print-only        Print SSH command, don't ssh in"
@@ -72,6 +74,7 @@ while [[ $# -gt 0 ]]; do
     --commit2) COMMIT2="${2:-}"; shift 2 ;;
     --mode) MODE="${2:-}"; shift 2 ;;
     --target) TARGET="${2:-}"; shift 2 ;;
+    --runner-size|--size) SIZE="${2:-}"; shift 2 ;;
     --attach)
       ATTACH=1
       if [[ "${2:-}" =~ ^[0-9]+$ ]]; then ATTACH_ID="$2"; shift 2; else shift; fi ;;
@@ -157,8 +160,8 @@ pick_newest_active_run() {
 
 # --- attach mode: reuse an already-launched run, dispatch nothing ------------
 if [[ "$ATTACH" -eq 1 ]]; then
-  if [[ -n "$COMMIT1$COMMIT2$MODE$TARGET" ]]; then
-    echo "Note: --attach ignores --commit1/--commit2/--mode/--target." >&2
+  if [[ -n "$COMMIT1$COMMIT2$MODE$TARGET$SIZE" ]]; then
+    echo "Note: --attach ignores --commit1/--commit2/--mode/--target/--runner-size." >&2
   fi
   if [[ -z "$ATTACH_ID" ]]; then
     echo "Looking for active \"$WORKFLOW\" runs..." >&2
@@ -188,7 +191,7 @@ if [[ "$ATTACH" -eq 1 ]]; then
 fi
 
 # --- interactive: offer to attach when active runs already exist -------------
-if [[ -t 0 && "$ASSUME_YES" -eq 0 && -z "$COMMIT1$COMMIT2$TARGET" && "${LIST_ONLY:-0}" -ne 1 && "$DRY_RUN" -eq 0 ]]; then
+if [[ -t 0 && "$ASSUME_YES" -eq 0 && -z "$COMMIT1$COMMIT2$TARGET$SIZE" && "${LIST_ONLY:-0}" -ne 1 && "$DRY_RUN" -eq 0 ]]; then
   EXISTING=$(gh run list "${R_FLAG[@]}" --workflow "$WORKFLOW" --limit 10 \
     --json databaseId,status,createdAt \
     -q '[.[] | select(.status=="in_progress" or .status=="queued")] | sort_by(.createdAt) | reverse | .[] | "\(.databaseId) \(.status) \(.createdAt)"')
@@ -349,6 +352,28 @@ if [[ "$TARGET" != "all" && "$TARGET" != "native" && "$TARGET" != "browser" && "
   exit 1
 fi
 
+if [[ -z "$SIZE" && -t 0 && "$ASSUME_YES" -eq 0 ]]; then
+  echo ""
+  echo "Runner size:"
+  echo "  1) s"
+  echo "  2) m"
+  echo "  3) l"
+  echo "  4) xl"
+  read -rp "Runner size (default: l): " ans
+  case "${ans:-3}" in
+    1|s) SIZE="s" ;;
+    2|m) SIZE="m" ;;
+    4|xl) SIZE="xl" ;;
+    *) SIZE="l" ;;
+  esac
+fi
+SIZE="${SIZE:-l}"
+
+if [[ "$SIZE" != "s" && "$SIZE" != "m" && "$SIZE" != "l" && "$SIZE" != "xl" ]]; then
+  echo "Invalid size: $SIZE (use s|m|l|xl)" >&2
+  exit 1
+fi
+
 # warn on refs not in branch list (still allowed: SHA/tag)
 for ref in "$COMMIT1" "$COMMIT2"; do
   if ! printf '%s\n' "${BRANCHES[@]}" | grep -qx "$ref"; then
@@ -363,10 +388,11 @@ echo "  commit1:  $COMMIT1 (baseline)"
 echo "  commit2:  $COMMIT2 (comparison)"
 echo "  mode:     $MODE"
 echo "  target:   $TARGET"
+echo "  size:     $SIZE"
 echo ""
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
-  echo "[dry-run] gh workflow run \"$WORKFLOW\" --ref main -f commit1=\"$COMMIT1\" -f commit2=\"$COMMIT2\" -f mode=\"$MODE\" -f target=\"$TARGET\""
+  echo "[dry-run] gh workflow run \"$WORKFLOW\" --ref main -f commit1=\"$COMMIT1\" -f commit2=\"$COMMIT2\" -f mode=\"$MODE\" -f target=\"$TARGET\" -f runner_size=\"$SIZE\""
   exit 0
 fi
 
@@ -380,7 +406,7 @@ fi
 
 echo "Dispatching..."
 gh workflow run "${R_FLAG[@]}" "$WORKFLOW" --ref main \
-  -f commit1="$COMMIT1" -f commit2="$COMMIT2" -f mode="$MODE" -f target="$TARGET"
+  -f commit1="$COMMIT1" -f commit2="$COMMIT2" -f mode="$MODE" -f target="$TARGET" -f runner_size="$SIZE"
 
 sleep 8
 RUN_ID=$(gh run list "${R_FLAG[@]}" --workflow "$WORKFLOW" --limit 5 \
