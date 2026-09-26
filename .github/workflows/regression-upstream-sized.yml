@@ -212,7 +212,11 @@ jobs:
               while ((getline line < snip) > 0) print line
               close(snip); done=1
             }
-          ' "$f" > "$f.patched" && mv "$f.patched" "$f"
+          ' "$f" > "$f.patched"
+          # Preserve the executable bit (awk redirection creates a 0644 file;
+          # a plain mv would strip +x and the script would fail with exit 126).
+          chmod --reference="$f" "$f.patched" 2>/dev/null || chmod +x "$f.patched"
+          mv "$f.patched" "$f"
           if grep -q BROWSER-TEARDOWN "$f"; then
             echo "patched bench-commit.sh"
           else
