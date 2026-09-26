@@ -44,6 +44,19 @@ on:
           - 'm'
           - 'l'
           - 'xl'
+      sweep:
+        # precise only: restrict the sweep loop to one config so each
+        # runner handles a single denomination (quick ignores this and
+        # always runs bench.toml only).
+        description: 'Sweep subset (precise mode only)'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - bandwidth
+          - latency
+          - download
 
 jobs:
   compare:
@@ -138,6 +151,22 @@ jobs:
           repository: tlsnotary/tlsn
           path: _scripts
 
+      - name: Restrict sweep subset
+        # Upstream bench-commit.sh hardcodes its sweep list; narrow it to
+        # the chosen denomination. Fails loudly if upstream rewords it.
+        if: github.event.inputs.sweep != 'all'
+        run: |
+          case "${{ github.event.inputs.sweep }}" in
+            bandwidth) cfgs="bench_bandwidth_sweep.toml" ;;
+            latency) cfgs="bench_latency_sweep.toml" ;;
+            download) cfgs="bench_download_sweep.toml" ;;
+            *) echo "::error::unknown sweep: ${{ github.event.inputs.sweep }}"; exit 1 ;;
+          esac
+          f="${{ github.workspace }}/_scripts/.github/workflows/bench-commit.sh"
+          grep -q "for config in bench_bandwidth_sweep.toml bench_latency_sweep.toml bench_download_sweep.toml" "$f" || { echo "::error::upstream sweep list changed, update this patch"; exit 1; }
+          sed -i "s/for config in bench_bandwidth_sweep.toml bench_latency_sweep.toml bench_download_sweep.toml/for config in $cfgs/" "$f"
+          grep -n "for config in" "$f"
+
       - name: Create results directory
         run: mkdir -p /tmp/benchmark-results
 
@@ -182,7 +211,7 @@ jobs:
           cd tlsn-commit2/crates/harness && sudo ./bin/runner clean || true
 
       # ===================================================================
-      # UPLOAD RESULTS & ANALYSIS
+      # UPLOAD RESULTS (no analysis: CSVs are pulled and analyzed locally)
       # ===================================================================
 
       - name: Upload benchmark results
@@ -190,36 +219,6 @@ jobs:
         with:
           name: benchmark-results
           path: /tmp/benchmark-results/
-
-      # Analyze results
-      - name: Setup Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.11'
-
-      - name: Install Python dependencies
-        run: pip install pandas
-
-      - name: Analyze benchmarks
-        run: |
-          CONFIGS="bench"
-          if [ "${{ github.event.inputs.mode }}" = "precise" ]; then
-            CONFIGS="bench bench_bandwidth_sweep bench_latency_sweep bench_download_sweep"
-          fi
-          FAILED=0
-          for target in native browser; do
-            echo "## ${target^} Benchmark Analysis" >> $GITHUB_STEP_SUMMARY
-            for config in $CONFIGS; do
-              echo "### ${config}" >> $GITHUB_STEP_SUMMARY
-              python3 ${{ github.workspace }}/_scripts/.github/workflows/regression-analyze.py \
-                /tmp/benchmark-results/commit1-${target}-${config}.csv \
-                /tmp/benchmark-results/commit2-${target}-${config}.csv \
-                --commit1 "${{ github.event.inputs.commit1 }} (${target}/${config})" \
-                --commit2 "${{ github.event.inputs.commit2 }} (${target}/${config})" || FAILED=1
-            done
-            echo "---" >> $GITHUB_STEP_SUMMARY
-          done
-          exit $FAILED
 
       - name: Tailscale logout
         if: always()
