@@ -1,0 +1,321 @@
+name: CDP Hang Loop (SSH)
+
+# Minimal repro for the browser-bench hang seen in the sized upstream runs:
+#
+#   chromiumoxide::handler: WS Connection error: Ws(Protocol(ResetWithoutClosingHandshake))
+#   chromium error: Ws(Protocol(ResetWithoutClosingHandshake))
+#   Error: Request timed out.  -> exit 1
+#
+# This does NOT chunk and does NOT work around anything. It builds the harness
+# for one ref, then repeatedly runs one tiny browser bench (fiber, 1 sample),
+# tearing Chrome down between iterations and starting a fresh one, until the
+# hang/reset appears. The instant it does, the runner is SIGSTOPped so it
+# cannot reap Chrome, and the box is held open for SSH so the live state can be
+# inspected. Diagnostics are also collected and uploaded automatically.
+#
+# First pass: default release build, RUST_LOG=off (closest to the failing CI).
+# Re-dispatch with rust_log=debug to get chromiumoxide/harness tracing.
+#
+# Usage:
+#   gh workflow run "CDP Hang Loop (SSH)" -R tlsnotary/runner_test --ref main \
+#     -f ref=mux-fix-clean -f runner_size=s
+# Then watch the run; when HUNG, the run summary prints the SSH command and the
+# connection info is on branch ci-scratch/<run_id> (tailscale-ip.txt, ssh-user.txt,
+# ssh-runner-key). Release the hold early with: touch /tmp/cdp-loop/RELEASE
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Harness ref to build/run (branch/tag/SHA in this repo)'
+        required: true
+        default: 'mux-fix-clean'
+        type: string
+      runner_size:
+        description: 'Self-hosted size'
+        required: true
+        default: 's'
+        type: choice
+        options:
+          - 's'
+          - 'm'
+          - 'l'
+          - 'xl'
+      max_iters:
+        description: 'Max loop iterations before giving up'
+        required: true
+        default: '50'
+        type: string
+      samples:
+        description: 'Samples per bench invocation (minimal = 1)'
+        required: true
+        default: '1'
+        type: string
+      iter_timeout_secs:
+        description: 'Per-invocation timeout (seconds); on timeout treat as hang'
+        required: true
+        default: '240'
+        type: string
+      hold_minutes:
+        description: 'Minutes to hold the box open after a hang for SSH'
+        required: true
+        default: '120'
+        type: string
+      rust_log:
+        description: 'RUST_LOG for the runner (off = closest to failing CI)'
+        required: true
+        default: 'off'
+        type: choice
+        options:
+          - 'off'
+          - 'error'
+          - 'warn'
+          - 'info'
+          - 'debug'
+          - 'trace'
+
+jobs:
+  loop:
+    runs-on: ${{ fromJSON(format('["self-hosted-ghr", "size-{0}-x64"]', github.event.inputs.runner_size)) }}
+    timeout-minutes: 480
+
+    steps:
+      # ----- SSH access up front so we can watch the loop live -----------------
+      - name: Setup Tailscale
+        uses: tailscale/github-action@v2
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTH_KEY }}
+
+      - name: Setup SSH
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y openssh-server > /dev/null 2>&1
+          RUNNER_USER=$(whoami)
+          sudo mkdir -p /home/$RUNNER_USER/.ssh
+          sudo bash -c "ssh-keygen -t rsa -N '' -f /home/$RUNNER_USER/.ssh/id_rsa 2>/dev/null || true"
+          sudo bash -c "cat /home/$RUNNER_USER/.ssh/id_rsa.pub >> /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true"
+          sudo chown -R $RUNNER_USER:$RUNNER_USER /home/$RUNNER_USER/.ssh 2>/dev/null || true
+          sudo chmod 700 /home/$RUNNER_USER/.ssh 2>/dev/null || true
+          sudo chmod 600 /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true
+          sudo service ssh restart 2>/dev/null || sudo service sshd restart 2>/dev/null || true
+          sleep 1
+          echo "✅ SSH ready"
+
+      - name: Checkout scripts for SSH push
+        uses: actions/checkout@v6
+        with:
+          path: _ssh_scratch
+
+      - name: Print Tailscale Connection Info
+        run: |
+          TAILSCALE_IP=$(tailscale ip -4)
+          RUNNER_USER=$(whoami)
+          echo "🔗 Tailscale IP: $TAILSCALE_IP"
+          echo "📋 SSH: ssh -o StrictHostKeyChecking=no $RUNNER_USER@$TAILSCALE_IP"
+          echo "$TAILSCALE_IP" > tailscale-ip.txt
+          echo "$RUNNER_USER" > ssh-user.txt
+
+      - name: Push IP to scratch branch
+        run: |
+          TAILSCALE_IP=$(cat tailscale-ip.txt)
+          RUNNER_USER=$(cat ssh-user.txt)
+          sudo cat /home/$RUNNER_USER/.ssh/id_rsa > /tmp/ssh-runner-key 2>/dev/null || echo "No key"
+          cp tailscale-ip.txt _ssh_scratch/tailscale-ip.txt
+          cp ssh-user.txt _ssh_scratch/ssh-user.txt
+          cp /tmp/ssh-runner-key _ssh_scratch/ssh-runner-key 2>/dev/null || true
+          cd _ssh_scratch
+          git config user.email "ci@local"
+          git config user.name "CI"
+          git checkout -B ci-scratch/${{ github.run_id }}
+          git add -f tailscale-ip.txt ssh-user.txt
+          git add -f ssh-runner-key || echo "No key"
+          git commit -m "tailscale-ssh: ip=$TAILSCALE_IP user=$RUNNER_USER cdp-hang-loop"
+          git push -f origin ci-scratch/${{ github.run_id }}
+          echo "✅ Pushed to ci-scratch/${{ github.run_id }}"
+
+      # ----- Toolchain + deps ---------------------------------------------------
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget gnupg clang build-essential iproute2 iptables
+          wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | sudo apt-key add -
+          sudo sh -c 'echo "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main" >> /etc/apt/sources.list.d/google-chrome.list'
+          sudo apt-get update
+          sudo apt-get install -y google-chrome-stable
+          echo "Chrome version: $(google-chrome-stable --version)"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Install Rust nightly (wasm)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: nightly
+          targets: wasm32-unknown-unknown
+          components: rust-src
+
+      - name: Checkout harness at ${{ github.event.inputs.ref }}
+        uses: actions/checkout@v6
+        with:
+          repository: tlsnotary/runner_test
+          ref: ${{ github.event.inputs.ref }}
+          path: harness
+
+      - name: Build harness
+        working-directory: harness/crates/harness
+        run: |
+          if [ "${{ github.event.inputs.rust_log }}" = "off" ]; then
+            echo "=== release build (closest to failing CI) ==="
+            ./build.sh
+          else
+            echo "=== debug build (tracing compiled in) ==="
+            ./build.sh debug
+          fi
+
+      - name: Setup harness network
+        working-directory: harness/crates/harness
+        run: sudo ./bin/runner setup
+
+      - name: Write minimal bench config
+        run: |
+          cat > /tmp/bench_cdp_repro.toml <<'EOF'
+          [[group]]
+          name = "fiber"
+          bandwidth = 100
+          protocol_latency = 15
+          upload-size = 1024
+          download-size = 2048
+
+          [[bench]]
+          group = "fiber"
+          EOF
+          cat /tmp/bench_cdp_repro.toml
+
+      # ----- The loop ----------------------------------------------------------
+      - name: Loop browser bench until hang
+        id: loop
+        working-directory: harness/crates/harness
+        env:
+          REF: ${{ github.event.inputs.ref }}
+          MAX_ITERS: ${{ github.event.inputs.max_iters }}
+          SAMPLES: ${{ github.event.inputs.samples }}
+          ITER_TIMEOUT: ${{ github.event.inputs.iter_timeout_secs }}
+          RUST_LOG: ${{ github.event.inputs.rust_log }}
+        run: |
+          set +e
+          LOOP=/tmp/cdp-loop
+          mkdir -p "$LOOP"
+          cp /tmp/bench_cdp_repro.toml "$LOOP/"
+          HUNG=0
+          for i in $(seq 1 "$MAX_ITERS"); do
+            log="$LOOP/iter-$i.log"
+            echo "=== iter $i start $(date -u +%T) ===" | tee -a "$LOOP/timeline.log"
+            # setsid -> own process group so we can freeze timeout+runner together
+            # before the runner's cleanup reaps Chrome.
+            setsid timeout --signal=KILL "$ITER_TIMEOUT" \
+              ./bin/runner --target browser bench \
+                --config /tmp/bench_cdp_repro.toml \
+                --output "metrics-iter-$i.csv" \
+                --samples "$SAMPLES" --samples-override >"$log" 2>&1 &
+            pid=$!
+            pgid=$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ')
+            [ -n "$pgid" ] || pgid=$pid
+            rc=0
+            while kill -0 "$pid" 2>/dev/null; do
+              if grep -q "ResetWithoutClosingHandshake" "$log" 2>/dev/null; then
+                echo "RESET DETECTED on iter $i (freezing runner+chrome before teardown)" | tee -a "$LOOP/timeline.log"
+                kill -STOP -"$pgid" 2>/dev/null || true
+                pgrep -af 'chrome|bin/runner' | tee -a "$LOOP/timeline.log" || true
+                HUNG=1
+                break
+              fi
+              sleep 2
+            done
+            if [ "$HUNG" -eq 1 ]; then break; fi
+            wait "$pid"; rc=$?
+            echo "=== iter $i exit=$rc $(date -u +%T) ===" | tee -a "$LOOP/timeline.log"
+            if [ "$rc" -ne 0 ]; then
+              echo "nonzero exit ($rc) on iter $i -> treating as hang, leaving state up" | tee -a "$LOOP/timeline.log"
+              HUNG=1
+              break
+            fi
+            # Tear the browser down completely so the next iteration is a fresh instance.
+            echo "--- iter $i teardown: chrome procs before kill ---" | tee -a "$LOOP/timeline.log"
+            pgrep -af chrome | tee -a "$LOOP/timeline.log" || true
+            pkill -9 -f chrome 2>/dev/null || true
+            sleep 3
+          done
+          if [ "$HUNG" -eq 1 ]; then
+            echo "hung=yes" > "$LOOP/HUNG"
+            echo "hung=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hung=no" > "$LOOP/HUNG"
+            echo "hung=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # ----- On hang: keep everything, collect, hold for SSH -------------------
+      - name: Collect diagnostics
+        if: always()
+        run: |
+          set +e
+          DIAG=/tmp/cdp-diag
+          mkdir -p "$DIAG"
+          date -u > "$DIAG/date.txt"
+          echo "ref=${{ github.event.inputs.ref }} rust_log=${{ github.event.inputs.rust_log }}" > "$DIAG/context.txt"
+          google-chrome-stable --version >> "$DIAG/context.txt" 2>&1
+          ps -eo pid,ppid,stat,rss,cmd > "$DIAG/ps.txt" 2>&1
+          pgrep -af 'chrome|runner' > "$DIAG/pgrep.txt" 2>&1
+          ss -ltnp > "$DIAG/ss-listen.txt" 2>&1
+          ss -tnp  > "$DIAG/ss-tcp.txt" 2>&1
+          ss -tan state close-wait > "$DIAG/ss-close-wait.txt" 2>&1
+          dmesg > "$DIAG/dmesg.txt" 2>&1 || true
+          journalctl -k --no-pager > "$DIAG/journal-k.txt" 2>&1 || true
+          find /home/*/.config/google-chrome /root/.config/google-chrome -maxdepth 3 -name 'DevToolsActivePort' \
+            -exec sh -c 'echo "== {} =="; cat "{}"' \; > "$DIAG/devtools-active-port.txt" 2>&1 || true
+          find /home/*/.config/google-chrome /root/.config/google-chrome -maxdepth 3 -name 'chrome_debug.log' \
+            -exec cp "{}" "$DIAG/" \; 2>/dev/null || true
+          cp -r /tmp/cdp-loop "$DIAG/" 2>/dev/null || true
+          cp -r /tmp/prover-debug-logs "$DIAG/" 2>/dev/null || true
+          ls -laR "$DIAG" > "$DIAG/contents.txt" 2>&1 || true
+          echo "=== diagnostics collected in $DIAG ==="
+          cat "$DIAG/context.txt"
+
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cdp-diag
+          path: /tmp/cdp-diag/
+          if-no-files-found: warn
+
+      - name: Hold open for SSH
+        if: steps.loop.outputs.hung == 'true'
+        env:
+          HOLD_MINUTES: ${{ github.event.inputs.hold_minutes }}
+        run: |
+          IP=$(cat tailscale-ip.txt)
+          USER=$(whoami)
+          {
+            echo "## HUNG — box held open for SSH"
+            echo ""
+            echo "**SSH:** \`ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i <key> $USER@$IP\`"
+            echo ""
+            echo "Key/IP on branch \`ci-scratch/${{ github.run_id }}\` (ssh-runner-key, tailscale-ip.txt)."
+            echo "Iteration logs: \`/tmp/cdp-loop/\`  (freeze marker: \`/tmp/cdp-loop/HUNG\`, timeline: timeline.log)"
+            echo "Diagnostics: \`/tmp/cdp-diag/\`"
+            echo "Release early: \`touch /tmp/cdp-loop/RELEASE\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "HOLDING for ${HOLD_MINUTES}m. touch /tmp/cdp-loop/RELEASE to end early."
+          end=$((SECONDS + HOLD_MINUTES * 60))
+          while [ "$SECONDS" -lt "$end" ]; do
+            if [ -f /tmp/cdp-loop/RELEASE ]; then echo "released"; break; fi
+            sleep 20
+          done
+          echo "hold over"
+
+      - name: Cleanup
+        if: always()
+        run: |
+          cd harness/crates/harness 2>/dev/null && sudo ./bin/runner clean || true
+          tailscale logout || true
