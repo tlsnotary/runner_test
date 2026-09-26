@@ -140,88 +140,14 @@ jobs:
           targets: wasm32-unknown-unknown
           components: rust-src
 
-      # Checkout default branch to make bench-commit.sh available
-      # Use tlsnotary/tlsn's real, unmodified bench-commit.sh (no browser
-      # chunking) so this workflow actually reproduces upstream CI behavior,
-      # rather than runner_test's own chunked variant which papers over the
-      # wasm hang under investigation.
-      - name: Checkout scripts
+      # Vendored copy of upstream's (un-chunked) bench-commit.sh lives in this
+      # repo at .github/workflows/bench-commit-upstream.sh. We no longer patch a
+      # live upstream checkout with sed/awk; the sweep subset (SWEEP env) and
+      # the browser teardown are first-class LOCAL MODs in that vendored file.
+      - name: Checkout CI scripts (vendored bench-commit)
         uses: actions/checkout@v6
         with:
-          repository: tlsnotary/tlsn
-          path: _scripts
-
-      - name: Restrict sweep subset
-        # Upstream bench-commit.sh hardcodes its sweep list; narrow it to
-        # the chosen denomination. Fails loudly if upstream rewords it.
-        if: github.event.inputs.sweep != 'all'
-        run: |
-          case "${{ github.event.inputs.sweep }}" in
-            bandwidth) cfgs="bench_bandwidth_sweep.toml" ;;
-            latency) cfgs="bench_latency_sweep.toml" ;;
-            download) cfgs="bench_download_sweep.toml" ;;
-            *) echo "::error::unknown sweep: ${{ github.event.inputs.sweep }}"; exit 1 ;;
-          esac
-          f="${{ github.workspace }}/_scripts/.github/workflows/bench-commit.sh"
-          grep -q "for config in bench_bandwidth_sweep.toml bench_latency_sweep.toml bench_download_sweep.toml" "$f" || { echo "::error::upstream sweep list changed, update this patch"; exit 1; }
-          sed -i "s/for config in bench_bandwidth_sweep.toml bench_latency_sweep.toml bench_download_sweep.toml/for config in $cfgs/" "$f"
-          grep -n "for config in" "$f"
-
-      - name: Patch bench-commit script to tear down browser Chrome (non-fatal)
-        # After every browser bench, kill any harness Chrome the runner failed
-        # to reap (matched by its unique --user-data-dir=/tmp/tmp.*), verify it
-        # is gone within 10s, and log the outcome. It NEVER fails the run: it
-        # logs and moves on. Output: /tmp/benchmark-results/browser-teardown.txt
-        run: |
-          f="${{ github.workspace }}/_scripts/.github/workflows/bench-commit.sh"
-          if grep -q BROWSER-TEARDOWN "$f"; then
-            echo "bench-commit.sh already patched"
-            exit 0
-          fi
-          snippet=$(mktemp)
-          cat > "$snippet" <<'EOF'
-            # BROWSER-TEARDOWN (non-fatal): kill leftover harness Chrome and
-            # confirm it is gone; log survivors and move on either way.
-            if [[ "$target" == "browser" ]]; then
-              report=/tmp/benchmark-results/browser-teardown.txt
-              pat='--user-data-dir=/tmp/tmp\.'
-              if pgrep -f -- "$pat" >/dev/null 2>&1; then
-                echo "[$(date -u +%T)] leftover after ${LABEL}/browser/${config}; killing + verifying" >> "$report" || true
-                pgrep -af -- "$pat" >> "$report" || true
-                pkill -KILL -f -- "$pat" 2>/dev/null || true
-                deadline=$((SECONDS + 10))
-                while pgrep -f -- "$pat" >/dev/null 2>&1 && [[ "$SECONDS" -lt "$deadline" ]]; do sleep 1; done
-                if pgrep -f -- "$pat" >/dev/null 2>&1; then
-                  echo "[$(date -u +%T)] STILL ALIVE after kill (${LABEL}/browser/${config}):" >> "$report" || true
-                  pgrep -af -- "$pat" >> "$report" || true
-                  for p in $(pgrep -f -- "$pat"); do
-                    printf '  pid %s state %s\n' "$p" "$(awk '{print $3}' /proc/$p/stat 2>/dev/null)" >> "$report" || true
-                  done
-                  echo "::warning::chrome survived kill after ${LABEL}/browser/${config} (see browser-teardown.txt)"
-                else
-                  echo "[$(date -u +%T)] killed+confirmed clean after ${LABEL}/browser/${config}" >> "$report" || true
-                fi
-              else
-                echo "[$(date -u +%T)] clean after ${LABEL}/browser/${config}" >> "$report" || true
-              fi
-            fi
-          EOF
-          awk -v snip="$snippet" '
-            { print }
-            /^[[:space:]]*cp metrics\.csv / && !done {
-              while ((getline line < snip) > 0) print line
-              close(snip); done=1
-            }
-          ' "$f" > "$f.patched"
-          # Preserve the executable bit (awk redirection creates a 0644 file;
-          # a plain mv would strip +x and the script would fail with exit 126).
-          chmod --reference="$f" "$f.patched" 2>/dev/null || chmod +x "$f.patched"
-          mv "$f.patched" "$f"
-          if grep -q BROWSER-TEARDOWN "$f"; then
-            echo "patched bench-commit.sh"
-          else
-            echo "::warning::browser-teardown patch anchor not found; skipping (non-fatal)"
-          fi
+          path: _ci
 
       - name: Create results directory
         run: mkdir -p /tmp/benchmark-results
@@ -239,7 +165,9 @@ jobs:
 
       - name: Benchmark ${{ github.event.inputs.commit1 }}
         working-directory: tlsn-commit1/crates/harness
-        run: ${{ github.workspace }}/_scripts/.github/workflows/bench-commit.sh commit1 ${{ github.event.inputs.mode }}
+        env:
+          SWEEP: ${{ github.event.inputs.sweep }}
+        run: ${{ github.workspace }}/_ci/.github/workflows/bench-commit-upstream.sh commit1 ${{ github.event.inputs.mode }}
 
       - name: Cleanup commit1
 
@@ -259,7 +187,9 @@ jobs:
 
       - name: Benchmark ${{ github.event.inputs.commit2 }}
         working-directory: tlsn-commit2/crates/harness
-        run: ${{ github.workspace }}/_scripts/.github/workflows/bench-commit.sh commit2 ${{ github.event.inputs.mode }}
+        env:
+          SWEEP: ${{ github.event.inputs.sweep }}
+        run: ${{ github.workspace }}/_ci/.github/workflows/bench-commit-upstream.sh commit2 ${{ github.event.inputs.mode }}
 
       - name: Cleanup commit2
 
