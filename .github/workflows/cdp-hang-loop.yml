@@ -7,11 +7,12 @@ name: CDP Hang Loop (SSH)
 #   Error: Request timed out.  -> exit 1
 #
 # This does NOT chunk and does NOT work around anything. It builds the harness
-# for one ref, then repeatedly runs one tiny browser bench (fiber, 1 sample),
-# tearing Chrome down between iterations and starting a fresh one, until the
-# hang/reset appears. The instant it does, the runner is SIGSTOPped so it
-# cannot reap Chrome, and the box is held open for SSH so the live state can be
-# inspected. Diagnostics are also collected and uploaded automatically.
+# for one ref, then repeatedly runs a browser bench sequence (download sweep
+# then latency sweep, each at --samples 1) with NO teardown between invocations
+# -- matching upstream bench-commit.sh, which has none -- until the hang/reset
+# appears. The instant it does, the runner is SIGSTOPped so it cannot reap
+# Chrome, and the box is held open for SSH so the live state can be inspected.
+# Diagnostics are also collected and uploaded automatically.
 #
 # First pass: default release build, RUST_LOG=off (closest to the failing CI).
 # Re-dispatch with rust_log=debug to get chromiumoxide/harness tracing.
@@ -177,21 +178,6 @@ jobs:
         working-directory: harness/crates/harness
         run: sudo ./bin/runner setup
 
-      - name: Write minimal bench config
-        run: |
-          cat > /tmp/bench_cdp_repro.toml <<'EOF'
-          [[group]]
-          name = "fiber"
-          bandwidth = 100
-          protocol_latency = 15
-          upload-size = 1024
-          download-size = 2048
-
-          [[bench]]
-          group = "fiber"
-          EOF
-          cat /tmp/bench_cdp_repro.toml
-
       # ----- The loop ----------------------------------------------------------
       - name: Loop browser bench until hang
         id: loop
@@ -206,47 +192,53 @@ jobs:
           set +e
           LOOP=/tmp/cdp-loop
           mkdir -p "$LOOP"
-          cp /tmp/bench_cdp_repro.toml "$LOOP/"
           HUNG=0
-          for i in $(seq 1 "$MAX_ITERS"); do
-            log="$LOOP/iter-$i.log"
-            echo "=== iter $i start $(date -u +%T) ===" | tee -a "$LOOP/timeline.log"
-            # setsid -> own process group so we can freeze timeout+runner together
+          # Download sweep then latency sweep, each at $SAMPLES, no teardown in
+          # between (matches upstream bench-commit.sh, which has none).
+          CONFIGS="bench_download_sweep.toml bench_latency_sweep.toml"
+
+          # Run one browser bench invocation; freeze the whole process group if
+          # the CDP reset appears. Returns the runner's exit code, or 100 on reset.
+          run_one() {
+            local cfg="$1" tag="$2" log="$3" pid pgid
+            # setsid -> own process group so timeout+runner can be frozen together
             # before the runner's cleanup reaps Chrome.
             setsid timeout --signal=KILL "$ITER_TIMEOUT" \
               ./bin/runner --target browser bench \
-                --config /tmp/bench_cdp_repro.toml \
-                --output "metrics-iter-$i.csv" \
+                --config "$cfg" \
+                --output "metrics-$tag.csv" \
                 --samples "$SAMPLES" --samples-override >"$log" 2>&1 &
             pid=$!
             pgid=$(ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ')
             [ -n "$pgid" ] || pgid=$pid
-            rc=0
             while kill -0 "$pid" 2>/dev/null; do
               if grep -q "ResetWithoutClosingHandshake" "$log" 2>/dev/null; then
-                echo "RESET DETECTED on iter $i (freezing runner+chrome before teardown)" | tee -a "$LOOP/timeline.log"
+                echo "RESET DETECTED on $tag (freezing runner+chrome before teardown)" | tee -a "$LOOP/timeline.log"
                 kill -STOP -"$pgid" 2>/dev/null || true
                 pgrep -af 'chrome|bin/runner' | tee -a "$LOOP/timeline.log" || true
-                HUNG=1
-                break
+                return 100
               fi
               sleep 2
             done
-            if [ "$HUNG" -eq 1 ]; then break; fi
-            wait "$pid"; rc=$?
-            echo "=== iter $i exit=$rc $(date -u +%T) ===" | tee -a "$LOOP/timeline.log"
-            if [ "$rc" -ne 0 ]; then
-              echo "nonzero exit ($rc) on iter $i -> treating as hang, leaving state up" | tee -a "$LOOP/timeline.log"
-              HUNG=1
-              break
-            fi
-            # NO explicit teardown. Upstream bench-commit.sh has none: the runner
-            # process exiting is the only teardown, and any leftover Chrome
-            # (crashpad/zygote/main) persists into the next invocation. That
-            # leftover state is exactly what we are trying to reproduce, so we
-            # deliberately do not pkill here.
-            echo "--- iter $i done; runner exited, leftover chrome (if any) left in place ---" | tee -a "$LOOP/timeline.log"
-            pgrep -af chrome | tee -a "$LOOP/timeline.log" || true
+            wait "$pid"; return $?
+          }
+
+          for i in $(seq 1 "$MAX_ITERS"); do
+            echo "=== iter $i start $(date -u +%T) ===" | tee -a "$LOOP/timeline.log"
+            for cfg in $CONFIGS; do
+              tag="${cfg%.toml}-iter-$i"
+              log="$LOOP/$tag.log"
+              echo "--- $cfg start $(date -u +%T) ---" | tee -a "$LOOP/timeline.log"
+              run_one "$cfg" "$tag" "$log"; rc=$?
+              echo "--- $cfg exit=$rc $(date -u +%T) ---" | tee -a "$LOOP/timeline.log"
+              if [ "$rc" -ne 0 ]; then
+                echo "nonzero/unfrozen exit ($rc) on $cfg iter $i -> hang, leaving state up" | tee -a "$LOOP/timeline.log"
+                HUNG=1
+                break 2
+              fi
+              # NO explicit teardown: leave any leftover chrome in place.
+              pgrep -af 'chrome|bin/runner' | tee -a "$LOOP/timeline.log" || true
+            done
           done
           if [ "$HUNG" -eq 1 ]; then
             echo "hung=yes" > "$LOOP/HUNG"
