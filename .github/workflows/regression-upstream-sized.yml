@@ -167,6 +167,44 @@ jobs:
           sed -i "s/for config in bench_bandwidth_sweep.toml bench_latency_sweep.toml bench_download_sweep.toml/for config in $cfgs/" "$f"
           grep -n "for config in" "$f"
 
+      - name: Patch bench-commit script to report browser leaks (non-fatal)
+        # Diagnostic only. After every browser bench, report any Chrome process
+        # the runner failed to reap (matched by its unique --user-data-dir).
+        # Writes /tmp/benchmark-results/browser-leaks.txt and emits a workflow
+        # warning; it NEVER fails the run.
+        run: |
+          f="${{ github.workspace }}/_scripts/.github/workflows/bench-commit.sh"
+          if grep -q BROWSER-LEAK-REPORT "$f"; then
+            echo "bench-commit.sh already patched"
+            exit 0
+          fi
+          snippet=$(mktemp)
+          cat > "$snippet" <<'EOF'
+            # BROWSER-LEAK-REPORT (non-fatal diagnostic)
+            if [[ "$target" == "browser" ]]; then
+              leaks="$(pgrep -af -- "--user-data-dir=" | grep -v -e pgrep -e BROWSER-LEAK || true)"
+              if [[ -n "$leaks" ]]; then
+                echo "[$(date -u +%T)] LEAK after ${LABEL}/browser/${config}" >> /tmp/benchmark-results/browser-leaks.txt || true
+                echo "$leaks" >> /tmp/benchmark-results/browser-leaks.txt || true
+                echo "::warning::browser leak after ${LABEL}/browser/${config}: $(echo "$leaks" | wc -l) leftover process(es)"
+              else
+                echo "[$(date -u +%T)] clean after ${LABEL}/browser/${config}" >> /tmp/benchmark-results/browser-leaks.txt || true
+              fi
+            fi
+          EOF
+          awk -v snip="$snippet" '
+            { print }
+            /^[[:space:]]*cp metrics\.csv / && !done {
+              while ((getline line < snip) > 0) print line
+              close(snip); done=1
+            }
+          ' "$f" > "$f.patched" && mv "$f.patched" "$f"
+          if grep -q BROWSER-LEAK-REPORT "$f"; then
+            echo "patched bench-commit.sh"
+          else
+            echo "::warning::browser-leak patch anchor not found; skipping (non-fatal)"
+          fi
+
       - name: Create results directory
         run: mkdir -p /tmp/benchmark-results
 
@@ -215,6 +253,7 @@ jobs:
       # ===================================================================
 
       - name: Upload benchmark results
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: benchmark-results
