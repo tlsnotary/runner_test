@@ -2,8 +2,9 @@ name: Dummy Sweep Test
 
 # Test double for watch-sweeps.py: same dispatch inputs as
 # "Regression Detection (upstream, sized runner)", but just sleeps,
-# uploads a dummy CSV as `benchmark-results`, and quits. Runs on
-# stock ubuntu-latest so it costs no self-hosted minutes.
+# uploads a dummy CSV as `benchmark-results`, and quits. Runs on the
+# self-hosted fleet (size from runner_size) so each of s/m/l/xl gets
+# exercised end to end.
 
 on:
   workflow_dispatch:
@@ -35,7 +36,7 @@ on:
 
 jobs:
   dummy:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(format('["self-hosted-ghr", "size-{0}-x64"]', github.event.inputs.runner_size)) }}
     timeout-minutes: 10
     steps:
       - name: Nap
