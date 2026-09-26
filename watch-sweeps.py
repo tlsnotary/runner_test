@@ -52,13 +52,16 @@ def run_status(rid):
 
 
 def read_state(state_dir):
-    """{rid: [sweep, size, status]}"""
+    """{rid: [sweep, size, rep, status]} (rep defaults to 1 for old files)"""
     state = {}
     for f in state_dir.iterdir():
         if f.is_file() and f.name.isdigit():
             parts = f.read_text().split()
-            if len(parts) >= 3:
-                state[f.name] = parts[:3]
+            if len(parts) == 3:
+                sweep, size, status = parts
+                state[f.name] = [sweep, size, "1", status]
+            elif len(parts) >= 4:
+                state[f.name] = parts[:4]
     return state
 
 
@@ -66,12 +69,13 @@ def active_count(state):
     return sum(1 for v in state.values() if v[2] == "active")
 
 
-def build_queue(state, sweeps, sizes):
-    taken = {(v[0], v[1]) for v in state.values()}
-    return [(s, z) for s in sweeps for z in sizes if (s, z) not in taken]
+def build_queue(state, sweeps, sizes, reps):
+    taken = {(v[0], v[1], v[2]) for v in state.values()}
+    return [(s, z, r) for r in range(1, reps + 1)
+            for s in sweeps for z in sizes if (s, z, str(r)) not in taken]
 
 
-def dispatch_one(state_dir, sweep, size, mode, workflow):
+def dispatch_one(state_dir, sweep, size, rep, mode, workflow):
     before = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     time.sleep(1)
     gh("workflow", "run", "-R", TLSN_REPO, workflow, "--ref", "main",
@@ -85,13 +89,13 @@ def dispatch_one(state_dir, sweep, size, mode, workflow):
     if not rid:
         log(f"ERROR: dispatched {sweep}/{size} but found no new run")
         return None
-    (state_dir / rid).write_text(f"{sweep} {size} active\n")
-    log(f"dispatched {rid} ({sweep}/{size})")
+    (state_dir / rid).write_text(f"{sweep} {size} {rep} active\n")
+    log(f"dispatched {rid} ({sweep}/{size}/rep{rep})")
     return rid
 
 
-def fetch_results(rid, sweep, size, results_dir):
-    d = results_dir / sweep / size
+def fetch_results(rid, sweep, size, rep, results_dir):
+    d = results_dir / sweep / size / f"rep{rep}"
     d.mkdir(parents=True, exist_ok=True)
     dl = d / "dl"
     try:
@@ -110,29 +114,29 @@ def fetch_results(rid, sweep, size, results_dir):
 
 def poll_once(args, state_dir, results_dir):
     state = read_state(state_dir)
-    for rid, (sweep, size, st) in sorted(state.items()):
+    for rid, (sweep, size, rep, st) in sorted(state.items()):
         if st != "active":
             continue
         status = run_status(rid)
         if status.startswith("completed/"):
             conclusion = status.split("/", 1)[1]
-            (state_dir / rid).write_text(f"{sweep} {size} done-{conclusion}\n")
-            log(f"finished {rid} ({sweep}/{size}): {conclusion}")
-            fetch_results(rid, sweep, size, results_dir)
+            (state_dir / rid).write_text(f"{sweep} {size} {rep} done-{conclusion}\n")
+            log(f"finished {rid} ({sweep}/{size}/rep{rep}): {conclusion}")
+            fetch_results(rid, sweep, size, rep, results_dir)
         elif status.split("/")[0] in ("queued", "in_progress", "waiting",
                                       "requested", "unknown", "pending"):
             pass
         else:
             log(f"WARN: {rid} odd status {status}")
     state = read_state(state_dir)
-    queue = build_queue(state, args.sweeps, args.sizes)
+    queue = build_queue(state, args.sweeps, args.sizes, args.reps)
     while active_count(state) < args.max_running and queue:
-        sweep, size = queue.pop(0)
-        if dispatch_one(state_dir, sweep, size, args.mode, args.workflow) is None:
+        sweep, size, rep = queue.pop(0)
+        if dispatch_one(state_dir, sweep, size, rep, args.mode, args.workflow) is None:
             break
         state = read_state(state_dir)
     state = read_state(state_dir)
-    queue = build_queue(state, args.sweeps, args.sizes)
+    queue = build_queue(state, args.sweeps, args.sizes, args.reps)
     log(f"active={active_count(state)} queued-left={len(queue)}")
     return len(queue), active_count(state)
 
@@ -149,6 +153,8 @@ def main():
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--max-running", type=int, default=4)
     ap.add_argument("--workflow", default=DEFAULT_WORKFLOW)
+    ap.add_argument("--reps", type=int, default=1,
+                    help="repeat the whole sweep×size set N times")
     args = ap.parse_args()
     args.sweeps = [s for s in args.sweeps.split(",") if s]
     args.sizes = [s for s in args.sizes.split(",") if s]
@@ -158,14 +164,18 @@ def main():
     state_dir.mkdir(parents=True, exist_ok=True)
 
     for spec in args.adopt:
-        try:
-            rid, sweep, size = spec.split(":")
-        except ValueError:
-            sys.exit(f"bad --adopt spec (want run:sweep:size): {spec}")
+        parts = spec.split(":")
+        if len(parts) == 3:
+            rid, sweep, size = parts
+            rep = "1"
+        elif len(parts) == 4:
+            rid, sweep, size, rep = parts
+        else:
+            sys.exit(f"bad --adopt spec (want run:sweep:size[:rep]): {spec}")
         f = state_dir / rid
         if not f.exists():
-            f.write_text(f"{sweep} {size} active\n")
-            log(f"adopted {rid} ({sweep}/{size})")
+            f.write_text(f"{sweep} {size} {rep} active\n")
+            log(f"adopted {rid} ({sweep}/{size}/rep{rep})")
 
     if args.once:
         poll_once(args, state_dir, results_dir)
