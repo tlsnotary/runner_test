@@ -178,6 +178,36 @@ jobs:
         working-directory: harness/crates/harness
         run: sudo ./bin/runner setup
 
+      - name: Write one-point sweep configs
+        # One bench entry per sweep (keeps the sweep-config shape, but a single
+        # run) so a loop iteration is seconds, not minutes.
+        run: |
+          H="${{ github.workspace }}/harness/crates/harness"
+          cat > "$H/bench_download_sweep_min.toml" <<'EOF'
+          [[group]]
+          name = "download_sweep"
+          bandwidth = 100
+          protocol_latency = 25
+          upload-size = 1024
+
+          [[bench]]
+          group = "download_sweep"
+          download-size = 1024
+          EOF
+          cat > "$H/bench_latency_sweep_min.toml" <<'EOF'
+          [[group]]
+          name = "latency_sweep"
+          bandwidth = 100
+          upload-size = 1024
+          download-size = 2048
+
+          [[bench]]
+          group = "latency_sweep"
+          protocol_latency = 10
+          EOF
+          echo "=== download sweep (min) ==="; cat "$H/bench_download_sweep_min.toml"
+          echo "=== latency sweep (min) ==="; cat "$H/bench_latency_sweep_min.toml"
+
       # ----- The loop ----------------------------------------------------------
       - name: Loop browser bench until hang
         id: loop
@@ -193,9 +223,9 @@ jobs:
           LOOP=/tmp/cdp-loop
           mkdir -p "$LOOP"
           HUNG=0
-          # Download sweep then latency sweep, each at $SAMPLES, no teardown in
-          # between (matches upstream bench-commit.sh, which has none).
-          CONFIGS="bench_download_sweep.toml bench_latency_sweep.toml"
+          # One-point download sweep then one-point latency sweep, each at
+          # $SAMPLES, no teardown between (matches upstream bench-commit.sh).
+          CONFIGS="bench_download_sweep_min.toml bench_latency_sweep_min.toml"
 
           # Run one browser bench invocation; freeze the whole process group if
           # the CDP reset appears. Returns the runner's exit code, or 100 on reset.
