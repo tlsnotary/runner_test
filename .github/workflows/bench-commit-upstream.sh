@@ -18,6 +18,9 @@
 # LOCAL MOD 2: after each browser bench, kill any leftover harness Chrome and
 #              verify it is gone. Non-fatal: logs to browser-teardown.txt and
 #              moves on either way.
+# LOCAL MOD 3: `RUN_BENCH_TOML=0` skips the representative bench.toml run.
+#              Used for sweep-only jobs so bench.toml isn't duplicated across
+#              every sweep denomination. Default `1` == upstream.
 #
 # Usage: bench-commit.sh <label> <mode>   (run from crates/harness)
 #   label   identifier used for output filenames (e.g. commit1, commit2)
@@ -37,6 +40,9 @@ if [[ "$MODE" == "quick" ]]; then
 else
   SAMPLES_ARGS="--samples 5 --samples-override"
 fi
+
+# LOCAL MOD 3: whether to run the representative bench.toml (default: yes).
+RUN_BENCH_TOML="${RUN_BENCH_TOML:-1}"
 
 # LOCAL MOD 1: configurable sweep subset (default: all, matching upstream).
 SWEEP="${SWEEP:-all}"
@@ -101,8 +107,12 @@ run_bench() {
 }
 
 for target in native browser; do
-  echo "=== Running ${target} benchmarks ==="
-  run_bench "$target" bench.toml "$SAMPLES_ARGS"
+  if [[ "$RUN_BENCH_TOML" == "1" ]]; then
+    echo "=== Running ${target} benchmarks ==="
+    run_bench "$target" bench.toml "$SAMPLES_ARGS"
+  else
+    echo "=== Skipping ${target} bench.toml (RUN_BENCH_TOML=0) ==="
+  fi
 
   if [[ "$MODE" == "precise" ]]; then
     # shellcheck disable=SC2086

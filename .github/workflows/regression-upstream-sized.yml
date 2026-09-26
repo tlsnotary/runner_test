@@ -167,6 +167,9 @@ jobs:
         working-directory: tlsn-commit1/crates/harness
         env:
           SWEEP: ${{ github.event.inputs.sweep }}
+          # Skip the representative bench.toml when running a single sweep in
+          # precise mode, so it isn't duplicated across bandwidth/latency/download.
+          RUN_BENCH_TOML: ${{ (github.event.inputs.mode == 'precise' && github.event.inputs.sweep != 'all') && '0' || '1' }}
         run: ${{ github.workspace }}/_ci/.github/workflows/bench-commit-upstream.sh commit1 ${{ github.event.inputs.mode }}
 
       - name: Cleanup commit1
@@ -189,6 +192,9 @@ jobs:
         working-directory: tlsn-commit2/crates/harness
         env:
           SWEEP: ${{ github.event.inputs.sweep }}
+          # Skip the representative bench.toml when running a single sweep in
+          # precise mode, so it isn't duplicated across bandwidth/latency/download.
+          RUN_BENCH_TOML: ${{ (github.event.inputs.mode == 'precise' && github.event.inputs.sweep != 'all') && '0' || '1' }}
         run: ${{ github.workspace }}/_ci/.github/workflows/bench-commit-upstream.sh commit2 ${{ github.event.inputs.mode }}
 
       - name: Cleanup commit2
