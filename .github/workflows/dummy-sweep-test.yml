@@ -1,0 +1,57 @@
+name: Dummy Sweep Test
+
+# Test double for watch-sweeps.py: same dispatch inputs as
+# "Regression Detection (upstream, sized runner)", but just sleeps,
+# uploads a dummy CSV as `benchmark-results`, and quits. Runs on
+# stock ubuntu-latest so it costs no self-hosted minutes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        required: false
+        default: 'tlsnotary/runner_test'
+        type: string
+      commit1:
+        required: false
+        default: 'main'
+        type: string
+      commit2:
+        required: false
+        default: 'main'
+        type: string
+      mode:
+        required: false
+        default: 'quick'
+        type: string
+      runner_size:
+        required: false
+        default: 'l'
+        type: string
+      sweep:
+        required: false
+        default: 'all'
+        type: string
+
+jobs:
+  dummy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Nap
+        run: |
+          echo "dummy ${{ github.event.inputs.sweep }}/${{ github.event.inputs.runner_size }} sleeping 75s"
+          sleep 75
+          echo "dummy awake"
+
+      - name: Write dummy CSV
+        run: |
+          mkdir -p /tmp/benchmark-results
+          echo "group,name,time_total" > /tmp/benchmark-results/dummy-${{ github.event.inputs.sweep }}.csv
+          echo "test,dummy,1" >> /tmp/benchmark-results/dummy-${{ github.event.inputs.sweep }}.csv
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-results
+          path: /tmp/benchmark-results/
