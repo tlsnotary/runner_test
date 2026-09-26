@@ -240,11 +240,13 @@ jobs:
               HUNG=1
               break
             fi
-            # Tear the browser down completely so the next iteration is a fresh instance.
-            echo "--- iter $i teardown: chrome procs before kill ---" | tee -a "$LOOP/timeline.log"
+            # NO explicit teardown. Upstream bench-commit.sh has none: the runner
+            # process exiting is the only teardown, and any leftover Chrome
+            # (crashpad/zygote/main) persists into the next invocation. That
+            # leftover state is exactly what we are trying to reproduce, so we
+            # deliberately do not pkill here.
+            echo "--- iter $i done; runner exited, leftover chrome (if any) left in place ---" | tee -a "$LOOP/timeline.log"
             pgrep -af chrome | tee -a "$LOOP/timeline.log" || true
-            pkill -9 -f chrome 2>/dev/null || true
-            sleep 3
           done
           if [ "$HUNG" -eq 1 ]; then
             echo "hung=yes" > "$LOOP/HUNG"
