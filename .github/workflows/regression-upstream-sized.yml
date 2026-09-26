@@ -167,28 +167,42 @@ jobs:
           sed -i "s/for config in bench_bandwidth_sweep.toml bench_latency_sweep.toml bench_download_sweep.toml/for config in $cfgs/" "$f"
           grep -n "for config in" "$f"
 
-      - name: Patch bench-commit script to report browser leaks (non-fatal)
-        # Diagnostic only. After every browser bench, report any Chrome process
-        # the runner failed to reap (matched by its unique --user-data-dir).
-        # Writes /tmp/benchmark-results/browser-leaks.txt and emits a workflow
-        # warning; it NEVER fails the run.
+      - name: Patch bench-commit script to tear down browser Chrome (non-fatal)
+        # After every browser bench, kill any harness Chrome the runner failed
+        # to reap (matched by its unique --user-data-dir=/tmp/tmp.*), verify it
+        # is gone within 10s, and log the outcome. It NEVER fails the run: it
+        # logs and moves on. Output: /tmp/benchmark-results/browser-teardown.txt
         run: |
           f="${{ github.workspace }}/_scripts/.github/workflows/bench-commit.sh"
-          if grep -q BROWSER-LEAK-REPORT "$f"; then
+          if grep -q BROWSER-TEARDOWN "$f"; then
             echo "bench-commit.sh already patched"
             exit 0
           fi
           snippet=$(mktemp)
           cat > "$snippet" <<'EOF'
-            # BROWSER-LEAK-REPORT (non-fatal diagnostic)
+            # BROWSER-TEARDOWN (non-fatal): kill leftover harness Chrome and
+            # confirm it is gone; log survivors and move on either way.
             if [[ "$target" == "browser" ]]; then
-              leaks="$(pgrep -af -- "--user-data-dir=" | grep -v -e pgrep -e BROWSER-LEAK || true)"
-              if [[ -n "$leaks" ]]; then
-                echo "[$(date -u +%T)] LEAK after ${LABEL}/browser/${config}" >> /tmp/benchmark-results/browser-leaks.txt || true
-                echo "$leaks" >> /tmp/benchmark-results/browser-leaks.txt || true
-                echo "::warning::browser leak after ${LABEL}/browser/${config}: $(echo "$leaks" | wc -l) leftover process(es)"
+              report=/tmp/benchmark-results/browser-teardown.txt
+              pat='--user-data-dir=/tmp/tmp\.'
+              if pgrep -f -- "$pat" >/dev/null 2>&1; then
+                echo "[$(date -u +%T)] leftover after ${LABEL}/browser/${config}; killing + verifying" >> "$report" || true
+                pgrep -af -- "$pat" >> "$report" || true
+                pkill -KILL -f -- "$pat" 2>/dev/null || true
+                deadline=$((SECONDS + 10))
+                while pgrep -f -- "$pat" >/dev/null 2>&1 && [[ "$SECONDS" -lt "$deadline" ]]; do sleep 1; done
+                if pgrep -f -- "$pat" >/dev/null 2>&1; then
+                  echo "[$(date -u +%T)] STILL ALIVE after kill (${LABEL}/browser/${config}):" >> "$report" || true
+                  pgrep -af -- "$pat" >> "$report" || true
+                  for p in $(pgrep -f -- "$pat"); do
+                    printf '  pid %s state %s\n' "$p" "$(awk '{print $3}' /proc/$p/stat 2>/dev/null)" >> "$report" || true
+                  done
+                  echo "::warning::chrome survived kill after ${LABEL}/browser/${config} (see browser-teardown.txt)"
+                else
+                  echo "[$(date -u +%T)] killed+confirmed clean after ${LABEL}/browser/${config}" >> "$report" || true
+                fi
               else
-                echo "[$(date -u +%T)] clean after ${LABEL}/browser/${config}" >> /tmp/benchmark-results/browser-leaks.txt || true
+                echo "[$(date -u +%T)] clean after ${LABEL}/browser/${config}" >> "$report" || true
               fi
             fi
           EOF
@@ -199,10 +213,10 @@ jobs:
               close(snip); done=1
             }
           ' "$f" > "$f.patched" && mv "$f.patched" "$f"
-          if grep -q BROWSER-LEAK-REPORT "$f"; then
+          if grep -q BROWSER-TEARDOWN "$f"; then
             echo "patched bench-commit.sh"
           else
-            echo "::warning::browser-leak patch anchor not found; skipping (non-fatal)"
+            echo "::warning::browser-teardown patch anchor not found; skipping (non-fatal)"
           fi
 
       - name: Create results directory
