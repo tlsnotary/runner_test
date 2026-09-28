@@ -27,9 +27,9 @@ on:
           - 'l'
           - 'xl'
       hold_minutes:
-        description: 'How long to keep the runner alive for SSH'
-        required: true
-        default: '120'
+        description: '(ignored) hold no longer times out; kept so old dispatch commands still parse'
+        required: false
+        default: ''
         type: string
       note:
         description: 'Optional label (shown in the summary / scratch commit)'
@@ -40,7 +40,8 @@ on:
 jobs:
   hold:
     runs-on: ${{ fromJSON(format('["self-hosted-ghr", "size-{0}-x64"]', github.event.inputs.runner_size)) }}
-    timeout-minutes: 360
+    # GitHub's max; self-hosted jobs aren't subject to the 6h hosted cap.
+    timeout-minutes: 35790
 
     steps:
       - name: Setup Tailscale
@@ -48,19 +49,74 @@ jobs:
         with:
           authkey: ${{ secrets.TAILSCALE_AUTH_KEY }}
 
+      - name: Enable Tailscale SSH (fallback door)
+        run: |
+          # Second door: works even when host sshd can't be reached on :22
+          # (e.g. userspace-networking mode or a host firewall). Needs the
+          # tailnet ACL to grant SSH. Best-effort; outcome is published.
+          set -x
+          if sudo tailscale up --authkey="${{ secrets.TAILSCALE_AUTH_KEY }}" --ssh --accept-routes=false --accept-dns=false; then
+            echo "TAILSCALE_SSH=enabled" > tailscale-ssh.status
+          else
+            echo "TAILSCALE_SSH=not-enabled (check tailnet ACLs)" > tailscale-ssh.status
+          fi
+
       - name: Setup SSH
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y openssh-server > /dev/null 2>&1
+          # Fail LOUDLY: a green step means sshd is listening on :22 and
+          # key-auth works via loopback. Also snapshot diagnostics to the
+          # workspace so they land on the scratch branch (readable without SSH).
+          set -x
+          sudo apt-get update -qq && sudo apt-get install -y openssh-server
           RUNNER_USER=$(whoami)
           sudo mkdir -p /home/$RUNNER_USER/.ssh
-          sudo bash -c "ssh-keygen -t rsa -N '' -f /home/$RUNNER_USER/.ssh/id_rsa 2>/dev/null || true"
-          sudo bash -c "cat /home/$RUNNER_USER/.ssh/id_rsa.pub >> /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true"
-          sudo chown -R $RUNNER_USER:$RUNNER_USER /home/$RUNNER_USER/.ssh 2>/dev/null || true
-          sudo chmod 700 /home/$RUNNER_USER/.ssh 2>/dev/null || true
-          sudo chmod 600 /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true
-          sudo service ssh restart 2>/dev/null || sudo service sshd restart 2>/dev/null || true
-          sleep 1
-          ss -ltn | grep -q ':22 ' && echo "✅ sshd listening on :22" || echo "::warning::sshd not listening on :22"
+          # mkdir -p as root: hand ownership over BEFORE ssh-keygen as the
+          # runner user, else key write fails with Permission denied.
+          sudo chown -R $RUNNER_USER:$RUNNER_USER /home/$RUNNER_USER/.ssh
+          sudo chmod 700 /home/$RUNNER_USER/.ssh
+          sudo -u $RUNNER_USER ssh-keygen -t rsa -b 3072 -N '' -f /home/$RUNNER_USER/.ssh/id_rsa
+          sudo -u $RUNNER_USER bash -c "cat ~/.ssh/id_rsa.pub >> ~/.ssh/authorized_keys"
+          sudo chmod 700 /home/$RUNNER_USER/.ssh
+          sudo chmod 600 /home/$RUNNER_USER/.ssh/authorized_keys
+          # Open the host firewall for SSH (best-effort: ufw may be absent/inactive)
+          (sudo ufw allow 22/tcp && echo "ufw: allowed 22/tcp") || echo "ufw: skipped (absent or inactive)"
+          if ! (sudo service ssh restart || sudo service sshd restart); then
+            echo "::error::sshd failed to (re)start (tried 'ssh' and 'sshd')"
+            exit 1
+          fi
+          for i in $(seq 1 30); do
+            if sudo ss -ltn | grep -q ':22 '; then echo "✅ sshd listening on :22"; break; fi
+            sleep 1
+            if [ "$i" = "30" ]; then
+              echo "::error::nothing listening on port 22 after 30s"
+              sudo ss -ltn || true
+              exit 1
+            fi
+          done
+          if sudo -u $RUNNER_USER ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 -i /home/$RUNNER_USER/.ssh/id_rsa $RUNNER_USER@localhost true; then
+            echo "✅ SSH loopback key-auth OK"
+          else
+            echo "::error::SSH loopback key-auth FAILED (daemon up, key rejected?)"
+            exit 1
+          fi
+
+      - name: Collect Tailscale/SSH diagnostics
+        if: always()
+        run: |
+          {
+            echo "=== tailscale status ==="; tailscale status 2>&1 || true
+            echo "=== tailscale ip ==="; tailscale ip 2>&1 || true
+            echo "=== tailscale netcheck ==="; tailscale netcheck 2>&1 || true
+            echo "=== tailscaled process ==="; pgrep -a tailscaled 2>&1 || true
+            echo "=== /dev/net/tun ==="; ls -l /dev/net/tun 2>&1 || echo "NO /dev/net/tun (userspace-networking likely)"
+            echo "=== tailscale0 ==="; ip addr show tailscale0 2>&1 || echo "no tailscale0 iface (userspace-networking likely)"
+            echo "=== ip route ==="; ip route 2>&1 || true
+            echo "=== listeners ==="; sudo ss -ltnp 2>&1 || ss -ltn 2>&1 || true
+            echo "=== ufw ==="; sudo ufw status verbose 2>&1 || echo "ufw: unavailable"
+            echo "=== iptables -S ==="; sudo iptables -S 2>&1 || true
+            echo "=== sshd service ==="; (sudo service ssh status || sudo service sshd status) 2>&1 || true
+          } > tailscale-diag.txt 2>&1
+          cat tailscale-diag.txt
 
       - name: Checkout scripts for SSH push
         uses: actions/checkout@v6
@@ -84,19 +140,19 @@ jobs:
           cp tailscale-ip.txt _ssh_scratch/tailscale-ip.txt
           cp ssh-user.txt _ssh_scratch/ssh-user.txt
           cp /tmp/ssh-runner-key _ssh_scratch/ssh-runner-key 2>/dev/null || true
+          cp tailscale-diag.txt _ssh_scratch/tailscale-diag.txt 2>/dev/null || true
+          cp tailscale-ssh.status _ssh_scratch/tailscale-ssh.status 2>/dev/null || true
           cd _ssh_scratch
           git config user.email "ci@local"
           git config user.name "CI"
           git checkout -B ci-scratch/${{ github.run_id }}
-          git add -f tailscale-ip.txt ssh-user.txt
+          git add -f tailscale-ip.txt ssh-user.txt tailscale-diag.txt tailscale-ssh.status
           git add -f ssh-runner-key || echo "No key"
           git commit -m "ssh-runner: size=${{ github.event.inputs.runner_size }} ip=$TAILSCALE_IP user=$RUNNER_USER note=${{ github.event.inputs.note }}"
           git push -f origin ci-scratch/${{ github.run_id }}
           echo "✅ Pushed to ci-scratch/${{ github.run_id }}"
 
       - name: Hold for SSH
-        env:
-          HOLD_MINUTES: ${{ github.event.inputs.hold_minutes }}
         run: |
           IP=$(cat tailscale-ip.txt)
           USER=$(whoami)
@@ -113,11 +169,11 @@ jobs:
             echo '```'
             echo "Key/IP also on branch \`ci-scratch/${{ github.run_id }}\`."
             echo ""
-            echo "End the hold early from the box: \`touch /tmp/release-hold\`"
+            echo "This hold does NOT time out on its own. Release it from the box with: \`touch /tmp/release-hold\`"
+            echo "(or cancel the workflow run from the Actions UI)."
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "HOLDING runner up for ${HOLD_MINUTES}m (or until /tmp/release-hold)."
-          end=$((SECONDS + HOLD_MINUTES * 60))
-          while [ "$SECONDS" -lt "$end" ]; do
+          echo "HOLDING runner up indefinitely (until /tmp/release-hold or the run is cancelled)."
+          while true; do
             if [ -f /tmp/release-hold ]; then echo "released via sentinel"; break; fi
             sleep 20
           done
