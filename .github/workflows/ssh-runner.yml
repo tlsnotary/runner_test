@@ -1,0 +1,128 @@
+name: SSH Runner (hold)
+
+# Minimal debug runner: spins up a self-hosted runner of the chosen size,
+# brings up Tailscale + sshd, publishes the connection info to
+# ci-scratch/<run_id>, and just HOLDS so you can SSH in. No build, no benches.
+#
+# Usage:
+#   gh workflow run "SSH Runner (hold)" -R tlsnotary/runner_test --ref main \
+#     -f runner_size=l -f hold_minutes=120
+#
+# Then read the connection details from branch ci-scratch/<run_id>
+# (tailscale-ip.txt, ssh-user.txt, ssh-runner-key) and:
+#   ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i <key> <user>@<ip>
+# End the hold early from the box with: touch /tmp/release-hold
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner_size:
+        description: 'Self-hosted size'
+        required: true
+        default: 'l'
+        type: choice
+        options:
+          - 's'
+          - 'm'
+          - 'l'
+          - 'xl'
+      hold_minutes:
+        description: 'How long to keep the runner alive for SSH'
+        required: true
+        default: '120'
+        type: string
+      note:
+        description: 'Optional label (shown in the summary / scratch commit)'
+        required: false
+        default: ''
+        type: string
+
+jobs:
+  hold:
+    runs-on: ${{ fromJSON(format('["self-hosted-ghr", "size-{0}-x64"]', github.event.inputs.runner_size)) }}
+    timeout-minutes: 360
+
+    steps:
+      - name: Setup Tailscale
+        uses: tailscale/github-action@v2
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTH_KEY }}
+
+      - name: Setup SSH
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y openssh-server > /dev/null 2>&1
+          RUNNER_USER=$(whoami)
+          sudo mkdir -p /home/$RUNNER_USER/.ssh
+          sudo bash -c "ssh-keygen -t rsa -N '' -f /home/$RUNNER_USER/.ssh/id_rsa 2>/dev/null || true"
+          sudo bash -c "cat /home/$RUNNER_USER/.ssh/id_rsa.pub >> /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true"
+          sudo chown -R $RUNNER_USER:$RUNNER_USER /home/$RUNNER_USER/.ssh 2>/dev/null || true
+          sudo chmod 700 /home/$RUNNER_USER/.ssh 2>/dev/null || true
+          sudo chmod 600 /home/$RUNNER_USER/.ssh/authorized_keys 2>/dev/null || true
+          sudo service ssh restart 2>/dev/null || sudo service sshd restart 2>/dev/null || true
+          sleep 1
+          ss -ltn | grep -q ':22 ' && echo "✅ sshd listening on :22" || echo "::warning::sshd not listening on :22"
+
+      - name: Checkout scripts for SSH push
+        uses: actions/checkout@v6
+        with:
+          path: _ssh_scratch
+
+      - name: Print Tailscale Connection Info
+        run: |
+          TAILSCALE_IP=$(tailscale ip -4)
+          RUNNER_USER=$(whoami)
+          echo "🔗 Tailscale IP: $TAILSCALE_IP"
+          echo "📋 user: $RUNNER_USER"
+          echo "$TAILSCALE_IP" > tailscale-ip.txt
+          echo "$RUNNER_USER" > ssh-user.txt
+
+      - name: Push IP to scratch branch
+        run: |
+          TAILSCALE_IP=$(cat tailscale-ip.txt)
+          RUNNER_USER=$(cat ssh-user.txt)
+          sudo cat /home/$RUNNER_USER/.ssh/id_rsa > /tmp/ssh-runner-key 2>/dev/null || echo "No key"
+          cp tailscale-ip.txt _ssh_scratch/tailscale-ip.txt
+          cp ssh-user.txt _ssh_scratch/ssh-user.txt
+          cp /tmp/ssh-runner-key _ssh_scratch/ssh-runner-key 2>/dev/null || true
+          cd _ssh_scratch
+          git config user.email "ci@local"
+          git config user.name "CI"
+          git checkout -B ci-scratch/${{ github.run_id }}
+          git add -f tailscale-ip.txt ssh-user.txt
+          git add -f ssh-runner-key || echo "No key"
+          git commit -m "ssh-runner: size=${{ github.event.inputs.runner_size }} ip=$TAILSCALE_IP user=$RUNNER_USER note=${{ github.event.inputs.note }}"
+          git push -f origin ci-scratch/${{ github.run_id }}
+          echo "✅ Pushed to ci-scratch/${{ github.run_id }}"
+
+      - name: Hold for SSH
+        env:
+          HOLD_MINUTES: ${{ github.event.inputs.hold_minutes }}
+        run: |
+          IP=$(cat tailscale-ip.txt)
+          USER=$(whoami)
+          KEY=/home/$USER/.ssh/id_rsa
+          {
+            echo "## SSH runner ready (size=${{ github.event.inputs.runner_size }})"
+            echo ""
+            echo "**IP:** \`$IP\`  **user:** \`$USER\`"
+            echo ""
+            echo '**Connect:**'
+            echo '```'
+            echo "scp -o StrictHostKeyChecking=no -i <key> runner@\$IP:/home/$USER/.ssh/id_rsa /tmp/key"
+            echo "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i /tmp/key $USER@$IP"
+            echo '```'
+            echo "Key/IP also on branch \`ci-scratch/${{ github.run_id }}\`."
+            echo ""
+            echo "End the hold early from the box: \`touch /tmp/release-hold\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "HOLDING runner up for ${HOLD_MINUTES}m (or until /tmp/release-hold)."
+          end=$((SECONDS + HOLD_MINUTES * 60))
+          while [ "$SECONDS" -lt "$end" ]; do
+            if [ -f /tmp/release-hold ]; then echo "released via sentinel"; break; fi
+            sleep 20
+          done
+          echo "hold over"
+
+      - name: Tailscale logout
+        if: always()
+        run: tailscale logout || true
