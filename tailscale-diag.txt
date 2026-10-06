@@ -1,0 +1,556 @@
+=== tailscale status ===
+100.85.216.50   github-ghr-elmore-the-rewarding-soybean ktip51048@   linux   -
+100.114.58.8    31661484-ff9f-4094-a728-7e8f4e8b143b-0 ktip51048@   linux   offline
+100.123.31.114  github-ghr-adelina-the-spinal-barber ktip51048@   linux   offline
+100.125.229.87  github-ghr-adger-the-thai-handsewer ktip51048@   linux   offline
+100.118.223.101 github-ghr-adie-the-bruneian-sloth ktip51048@   linux   offline
+100.67.137.8    github-ghr-adolf-the-haitian-mountainlion ktip51048@   linux   offline
+100.81.124.10   github-ghr-alec-the-afghan-capewhiteeye ktip51048@   linux   offline
+100.117.2.101   github-ghr-alejandra-the-derogatory-kingfisher ktip51048@   linux   offline
+100.94.173.90   github-ghr-alexei-the-grenadian-tile ktip51048@   linux   offline
+100.105.115.70  github-ghr-alix-the-chilean-coatimundi ktip51048@   linux   offline
+100.66.238.106  github-ghr-alley-the-revamped-airmail ktip51048@   linux   offline
+100.97.136.112  github-ghr-allis-the-bahamian-piccolo ktip51048@   linux   offline
+100.105.4.89    github-ghr-alvera-the-left-handed-trout ktip51048@   linux   offline
+100.72.9.68     github-ghr-alvinia-the-indian-tokaygecko ktip51048@   linux   offline
+100.85.233.115  github-ghr-alyce-the-garbled-woollymonkey ktip51048@   linux   offline
+100.122.116.37  github-ghr-amberly-the-taiwanese-gilamonster ktip51048@   linux   offline
+100.107.128.60  github-ghr-ambrosi-the-bahraini-cinema ktip51048@   linux   offline
+100.86.71.30    github-ghr-ambur-the-ivorian-weasel ktip51048@   linux   offline
+100.80.58.91    github-ghr-anett-the-prompt-stamina ktip51048@   linux   offline
+100.98.26.52    github-ghr-annalee-the-inadmissible-policeofficer ktip51048@   linux   offline
+100.107.47.47   github-ghr-antin-the-filmy-audiologist ktip51048@   linux   offline
+100.127.212.3   github-ghr-antoni-the-saintlucian-sociologist ktip51048@   linux   offline
+100.122.231.48  github-ghr-ardelis-the-colombian-fashionartist ktip51048@   linux   offline
+100.120.110.56  github-ghr-ardene-the-soft-counselor ktip51048@   linux   offline
+100.96.85.90    github-ghr-ardenia-the-cypriot-mambo ktip51048@   linux   offline
+100.118.37.13   github-ghr-ardra-the-warring-stilt ktip51048@   linux   offline
+100.68.80.90    github-ghr-arfie-the-decipherable-miniskirt ktip51048@   linux   offline
+100.99.141.74   github-ghr-arty-the-adopted-bohorreedbuck ktip51048@   linux   offline
+100.100.168.67  github-ghr-ashleigh-the-bahraini-brolgacrane ktip51048@   linux   offline
+100.115.172.77  github-ghr-astra-the-gasping-fitter ktip51048@   linux   offline
+100.94.225.115  github-ghr-audrye-the-despised-inspector ktip51048@   linux   offline
+100.102.176.77  github-ghr-austin-the-rainbow-colored-squatter ktip51048@   linux   offline
+100.118.126.92  github-ghr-baillie-the-comoran-crestedbarbet ktip51048@   linux   offline
+100.67.76.86    github-ghr-baird-the-bahraini-sweets ktip51048@   linux   offline
+100.73.13.55    github-ghr-barbey-the-palauan-watchrepairer ktip51048@   linux   offline
+100.95.187.87   github-ghr-bartholemy-the-tongan-giantanteater ktip51048@   linux   offline
+100.64.55.11    github-ghr-benjamen-the-falsified-indri ktip51048@   linux   offline
+100.92.65.19    github-ghr-berta-the-unguarded-acre ktip51048@   linux   offline
+100.80.231.119  github-ghr-bertha-the-impeccable-sponge ktip51048@   linux   offline
+100.88.161.89   github-ghr-bethie-the-paraguayan-brushturkey ktip51048@   linux   offline
+100.100.37.64   github-ghr-bird-the-effortless-hearthside ktip51048@   linux   offline
+100.94.64.100   github-ghr-blake-the-charging-shore ktip51048@   linux   offline
+100.97.144.118  github-ghr-blanca-the-haitian-elixir ktip51048@   linux   offline
+100.102.147.79  github-ghr-blondie-the-pronounced-teller ktip51048@   linux   offline
+100.103.61.48   github-ghr-blythe-the-syrian-meerkat ktip51048@   linux   offline
+100.97.205.66   github-ghr-bradford-the-haitian-housesparrow ktip51048@   linux   offline
+100.99.90.114   github-ghr-brenda-the-romanian-markingclerk ktip51048@   linux   offline
+100.127.234.75  github-ghr-brett-the-romanian-try ktip51048@   linux   offline
+100.85.195.22   github-ghr-brook-the-wriggling-comic ktip51048@   linux   offline
+100.73.220.27   github-ghr-bryon-the-these-assembler ktip51048@   linux   offline
+100.118.135.4   github-ghr-byron-the-small-town-gerbil ktip51048@   linux   offline
+100.87.254.50   github-ghr-cammie-the-monacan-follower ktip51048@   linux   offline
+100.103.183.1   github-ghr-cammy-the-barbadian-attacker ktip51048@   linux   offline
+100.92.108.99   github-ghr-candide-the-perturbing-tweezers ktip51048@   linux   offline
+100.107.109.60  github-ghr-carl-the-angolan-couch ktip51048@   linux   offline
+100.64.48.61    github-ghr-carl-the-rapid-neighborhood ktip51048@   linux   offline
+100.98.65.112   github-ghr-carl-the-reclusive-licorice ktip51048@   linux   offline
+100.107.160.55  github-ghr-carla-the-salvadoran-impact ktip51048@   linux   offline
+100.119.23.127  github-ghr-casi-the-illegitimate-beardedcollie ktip51048@   linux   offline
+100.127.230.43  github-ghr-celestine-the-scottish-caviar ktip51048@   linux   offline
+100.79.205.81   github-ghr-cesar-the-ecuadorean-entertainer ktip51048@   linux   offline
+100.105.51.70   github-ghr-chandal-the-sudanese-mantel ktip51048@   linux   offline
+100.97.110.51   github-ghr-charlotte-the-immoral-igloo ktip51048@   linux   offline
+100.92.132.111  github-ghr-chauncey-the-irrelevant-physician ktip51048@   linux   offline
+100.78.26.14    github-ghr-chaz-the-saintlucian-thrasher ktip51048@   linux   offline
+100.126.130.118 github-ghr-chere-the-subject-conservator ktip51048@   linux   offline
+100.84.132.88   github-ghr-chevy-the-panamanian-baker ktip51048@   linux   offline
+100.76.117.97   github-ghr-chicky-the-negative-europeanstork ktip51048@   linux   offline
+100.72.30.110   github-ghr-chip-the-brazilian-junglecat ktip51048@   linux   offline
+100.121.18.13   github-ghr-chrissy-the-plopping-tankcar ktip51048@   linux   offline
+100.110.168.23  github-ghr-christal-the-muffled-yak ktip51048@   linux   offline
+100.124.244.110 github-ghr-christalle-the-rightful-schoolnurse ktip51048@   linux   offline
+100.96.25.102   github-ghr-christean-the-seasonal-manager ktip51048@   linux   offline
+100.127.165.74  github-ghr-christel-the-omani-testing ktip51048@   linux   -
+100.78.194.109  github-ghr-christiane-the-positive-catcher ktip51048@   linux   offline
+100.69.33.90    github-ghr-christoph-the-honduran-loggia ktip51048@   linux   offline
+100.103.165.75  github-ghr-christy-the-potential-sense ktip51048@   linux   offline
+100.86.99.93    github-ghr-cicily-the-somali-treefrog ktip51048@   linux   offline
+100.87.81.62    github-ghr-cindra-the-bahraini-sealion ktip51048@   linux   offline
+100.106.89.20   github-ghr-clementia-the-lighthearted-swallowtail ktip51048@   linux   offline
+100.104.164.10  github-ghr-clint-the-seychellois-pickaxe ktip51048@   linux   offline
+100.80.90.33    github-ghr-cloe-the-frothy-boatbuilder ktip51048@   linux   offline
+100.107.207.84  github-ghr-concordia-the-british-monument ktip51048@   linux   offline
+100.117.104.85  github-ghr-connor-the-fruitful-signal ktip51048@   linux   offline
+100.79.31.74    github-ghr-constantia-the-disposable-darwinsfrog ktip51048@   linux   offline
+100.110.188.112 github-ghr-constantin-the-newzealander-initiative ktip51048@   linux   offline
+100.79.114.55   github-ghr-constantinos-the-impossible-tower ktip51048@   linux   offline
+100.91.236.78   github-ghr-corette-the-bolivian-inspector ktip51048@   linux   offline
+100.105.105.73  github-ghr-corly-the-mountain-title ktip51048@   linux   offline
+100.105.228.75  github-ghr-correy-the-nivanuatu-dig ktip51048@   linux   offline
+100.95.64.25    github-ghr-corrie-the-danish-conservation ktip51048@   linux   offline
+100.101.212.36  github-ghr-curtis-the-steely-octavo ktip51048@   linux   offline
+100.81.37.73    github-ghr-damara-the-shrill-russianblue ktip51048@   linux   offline
+100.106.186.111 github-ghr-damita-the-everlasting-lionfish ktip51048@   linux   offline
+100.124.228.97  github-ghr-dani-the-afghan-watermoccasin ktip51048@   linux   offline
+100.64.154.88   github-ghr-danie-the-afghan-writer ktip51048@   linux   offline
+100.88.239.80   github-ghr-dannie-the-turkish-officeclerk ktip51048@   linux   offline
+100.84.146.91   github-ghr-darb-the-steely-glee ktip51048@   linux   offline
+100.114.44.124  github-ghr-daryl-the-powdery-guineafowl ktip51048@   linux   offline
+100.83.225.63   github-ghr-dawn-the-belizean-tonality ktip51048@   linux   offline
+100.119.97.11   github-ghr-deborah-the-german-whoopingcrane ktip51048@   linux   offline
+100.68.210.98   github-ghr-delila-the-jordanian-racersnake ktip51048@   linux   offline
+100.69.198.43   github-ghr-demetris-the-chilean-millwright ktip51048@   linux   offline
+100.70.170.67   github-ghr-demetrius-the-kyrgyz-campoflicker ktip51048@   linux   offline
+100.104.129.16  github-ghr-denys-the-unfocused-legaanmonitor ktip51048@   linux   offline
+100.108.94.38   github-ghr-derby-the-nutritional-gamingdealer ktip51048@   linux   offline
+100.97.106.110  github-ghr-derby-the-unblushing-pizza ktip51048@   linux   offline
+100.122.24.69   github-ghr-deryl-the-samoan-zinc ktip51048@   linux   offline
+100.103.117.70  github-ghr-dew-the-crystallized-hotdog ktip51048@   linux   offline
+100.127.126.88  github-ghr-dimitry-the-cambodian-implication ktip51048@   linux   offline
+100.105.161.88  github-ghr-dionne-the-unanswerable-harbormaster ktip51048@   linux   offline
+100.91.84.66    github-ghr-dolly-the-endless-mathprofessor ktip51048@   linux   offline
+100.65.89.55    github-ghr-dominique-the-iranian-suv ktip51048@   linux   offline
+100.99.93.72    github-ghr-donetta-the-bronchial-pedicurist ktip51048@   linux   offline
+100.99.137.39   github-ghr-doro-the-self-disciplined-freak ktip51048@   linux   offline
+100.117.204.17  github-ghr-durand-the-incorrigible-composer ktip51048@   linux   offline
+100.112.87.127  github-ghr-durant-the-southafrican-finnishspitz ktip51048@   linux   offline
+100.75.197.66   github-ghr-eadie-the-affirmative-embassy ktip51048@   linux   offline
+100.113.250.75  github-ghr-ebbie-the-djibouti-cashier ktip51048@   linux   offline
+100.86.88.17    github-ghr-eddie-the-unaffected-marlin ktip51048@   linux   offline
+100.75.38.27    github-ghr-elberta-the-mosotho-rhesusmonkey ktip51048@   linux   offline
+100.107.98.91   github-ghr-eleanore-the-cottony-seaurchin ktip51048@   linux   offline
+100.121.25.43   github-ghr-elfrida-the-romanian-ape ktip51048@   linux   offline
+100.115.15.54   github-ghr-elga-the-prudent-roller ktip51048@   linux   offline
+100.94.7.37     github-ghr-elisabeth-the-unconstrained-stomach ktip51048@   linux   offline
+100.118.159.71  github-ghr-elise-the-uncritical-dogoargentino ktip51048@   linux   offline
+100.79.47.78    github-ghr-elke-the-sudanese-gas ktip51048@   linux   offline
+100.122.64.23   github-ghr-elsie-the-ecuadorean-molly ktip51048@   linux   offline
+100.125.138.104 github-ghr-elvina-the-namibian-factor ktip51048@   linux   offline
+100.97.80.74    github-ghr-emelina-the-disorderly-fenceerector ktip51048@   linux   offline
+100.98.37.81    github-ghr-emilio-the-overenthusiastic-subscription ktip51048@   linux   offline
+100.126.225.124 github-ghr-emma-the-georgian-broom ktip51048@   linux   offline
+100.99.118.106  github-ghr-engelbart-the-capeverdean-mind ktip51048@   linux   offline
+100.125.79.13   github-ghr-ephrayim-the-tanzanian-horse ktip51048@   linux   offline
+100.113.251.54  github-ghr-euphemia-the-knowledgeable-infusion ktip51048@   linux   offline
+100.114.119.110 github-ghr-evelina-the-malawian-backyard ktip51048@   linux   offline
+100.99.81.73    github-ghr-evelina-the-training-inspector ktip51048@   linux   offline
+100.73.18.66    github-ghr-ewan-the-gooey-orderfiller ktip51048@   linux   offline
+100.108.131.120 github-ghr-farah-the-lithuanian-barbet ktip51048@   linux   offline
+100.85.153.106  github-ghr-felicle-the-premature-court ktip51048@   linux   offline
+100.126.167.60  github-ghr-fey-the-estonian-plasterer ktip51048@   linux   offline
+100.101.74.110  github-ghr-fleurette-the-mindful-heterosexual ktip51048@   linux   offline
+100.84.34.16    github-ghr-flory-the-appropriate-computer ktip51048@   linux   offline
+100.87.106.23   github-ghr-francene-the-american-howlermonkey ktip51048@   linux   offline
+100.81.199.8    github-ghr-francoise-the-paradoxical-sailor ktip51048@   linux   offline
+100.125.128.120 github-ghr-gabriell-the-macabre-gym ktip51048@   linux   offline
+100.85.44.50    github-ghr-garv-the-cameroonian-fireinspector ktip51048@   linux   offline
+100.71.162.87   github-ghr-geoffrey-the-icelander-planter ktip51048@   linux   offline
+100.97.51.52    github-ghr-georgia-the-american-swallowtail ktip51048@   linux   offline
+100.123.185.115 github-ghr-gere-the-nivanuatu-patentagent ktip51048@   linux   offline
+100.123.88.26   github-ghr-germaine-the-tajik-civildrafter ktip51048@   linux   offline
+100.79.75.28    github-ghr-giana-the-nauruan-littleheron ktip51048@   linux   offline
+100.84.194.11   github-ghr-glad-the-iraqi-fiddle ktip51048@   linux   offline
+100.96.85.6     github-ghr-gordie-the-eritrean-groundlegaan ktip51048@   linux   offline
+100.93.168.61   github-ghr-gordie-the-tongan-excuse ktip51048@   linux   offline
+100.92.98.100   github-ghr-griswold-the-slovakian-comb ktip51048@   linux   offline
+100.86.92.108   github-ghr-grover-the-wholehearted-plainszebra ktip51048@   linux   offline
+100.72.243.82   github-ghr-guenna-the-undaunted-maid ktip51048@   linux   offline
+100.111.145.64  github-ghr-guillaume-the-rwandan-testimonial ktip51048@   linux   offline
+100.126.109.80  github-ghr-gusella-the-lesser-kingcormorant ktip51048@   linux   offline
+100.111.176.60  github-ghr-gusella-the-slovenian-compensation ktip51048@   linux   offline
+100.89.137.57   github-ghr-gusta-the-southafrican-producer ktip51048@   linux   offline
+100.67.76.35    github-ghr-gwendi-the-bosnian-batearedfox ktip51048@   linux   offline
+100.123.11.36   github-ghr-gwenora-the-underdeveloped-counselling ktip51048@   linux   offline
+100.100.193.116 github-ghr-halie-the-norwegian-koi ktip51048@   linux   offline
+100.99.116.76   github-ghr-hannie-the-bahamian-locksmith ktip51048@   linux   offline
+100.105.185.101 github-ghr-hans-the-eventual-ovenbird ktip51048@   linux   offline
+100.98.26.88    github-ghr-hanspeter-the-evenhanded-manager ktip51048@   linux   offline
+100.88.115.17   github-ghr-harman-the-gullible-angelfish ktip51048@   linux   offline
+100.93.172.63   github-ghr-harmonie-the-flawless-probatelawyer ktip51048@   linux   offline
+100.86.128.37   github-ghr-harold-the-reverential-oribi ktip51048@   linux   offline
+100.111.74.81   github-ghr-harriet-the-retroactive-securityguard ktip51048@   linux   offline
+100.118.124.66  github-ghr-helga-the-close-tuner ktip51048@   linux   offline
+100.69.130.21   github-ghr-herminia-the-bahraini-chef ktip51048@   linux   offline
+100.97.60.15    github-ghr-hiro-the-ivorian-resolve ktip51048@   linux   offline
+100.99.69.126   github-ghr-hiro-the-low-carb-margay ktip51048@   linux   offline
+100.94.125.116  github-ghr-holly-the-azerbaijani-surplus ktip51048@   linux   offline
+100.114.19.39   github-ghr-honey-the-ornate-sawfish ktip51048@   linux   offline
+100.109.182.124 github-ghr-honoria-the-mozambican-gorilla ktip51048@   linux   offline
+100.96.140.127  github-ghr-hope-the-burkinabe-glasses ktip51048@   linux   offline
+100.82.198.113  github-ghr-hunt-the-fijian-symmetry ktip51048@   linux   offline
+100.68.30.30    github-ghr-hyatt-the-proportionate-salesmanager ktip51048@   linux   offline
+100.85.220.4    github-ghr-igor-the-uneasy-ant ktip51048@   linux   offline
+100.64.255.46   github-ghr-illa-the-minor-shippilot ktip51048@   linux   offline
+100.125.147.118 github-ghr-ilysa-the-psychosomatic-hardcover ktip51048@   linux   offline
+100.123.155.40  github-ghr-inna-the-provocative-saurian ktip51048@   linux   offline
+100.101.157.16  github-ghr-isabella-the-nicaraguan-host ktip51048@   linux   offline
+100.86.172.31   github-ghr-issi-the-unsubstantial-affenpinscher ktip51048@   linux   offline
+100.109.18.115  github-ghr-jacintha-the-clownish-woodlouse ktip51048@   linux   offline
+100.125.3.76    github-ghr-jack-the-serbian-shampooer ktip51048@   linux   offline
+100.122.126.80  github-ghr-jan-the-definable-filth ktip51048@   linux   offline
+100.106.89.35   github-ghr-janela-the-haitian-clergy ktip51048@   linux   offline
+100.116.171.6   github-ghr-jasper-the-saotomean-umpire ktip51048@   linux   offline
+100.96.162.59   github-ghr-jayne-the-afghan-merchant ktip51048@   linux   offline
+100.118.30.52   github-ghr-jeanmarc-the-transcendental-fineartist ktip51048@   linux   offline
+100.84.153.34   github-ghr-jem-the-dutch-geometry ktip51048@   linux   offline
+100.77.12.4     github-ghr-jephthah-the-swedish-saferepairer ktip51048@   linux   offline
+100.77.252.56   github-ghr-jeremie-the-grown-up-carpenter ktip51048@   linux   offline
+100.69.58.61    github-ghr-jermaine-the-dominican-tuner ktip51048@   linux   offline
+100.76.72.16    github-ghr-jerome-the-revolting-teriyaki ktip51048@   linux   offline
+100.110.207.113 github-ghr-jerrilyn-the-legislative-basenjidog ktip51048@   linux   offline
+100.113.94.80   github-ghr-jerrome-the-devastating-shark ktip51048@   linux   offline
+100.116.49.79   github-ghr-jessey-the-german-teller ktip51048@   linux   offline
+100.73.142.90   github-ghr-jillane-the-accepting-soybean ktip51048@   linux   offline
+100.101.95.98   github-ghr-jo-the-indicative-boubou ktip51048@   linux   offline
+100.112.193.63  github-ghr-joab-the-brazilian-meterreader ktip51048@   linux   offline
+100.72.18.62    github-ghr-jobie-the-dominican-eagle ktip51048@   linux   offline
+100.126.138.41  github-ghr-jobyna-the-strange-tour ktip51048@   linux   offline
+100.92.229.7    github-ghr-jodie-the-belarusian-actor ktip51048@   linux   offline
+100.124.214.50  github-ghr-johnnie-the-samoan-editor ktip51048@   linux   offline
+100.98.150.77   github-ghr-jordan-the-swiss-taxcollector ktip51048@   linux   offline
+100.98.211.45   github-ghr-judie-the-norwegian-messenger ktip51048@   linux   offline
+100.116.186.101 github-ghr-julie-the-nicaraguan-doorpost ktip51048@   linux   offline
+100.104.49.50   github-ghr-juliet-the-namibian-zoologist ktip51048@   linux   offline
+100.94.89.31    github-ghr-julio-the-patented-buyer ktip51048@   linux   offline
+100.65.182.32   github-ghr-june-the-sanmarinese-prison ktip51048@   linux   offline
+100.116.231.30  github-ghr-kaia-the-synthetic-palewhiteeye ktip51048@   linux   offline
+100.96.184.81   github-ghr-kaleena-the-fictional-cartographer ktip51048@   linux   offline
+100.90.103.12   github-ghr-karel-the-panicky-molder ktip51048@   linux   offline
+100.64.185.40   github-ghr-karie-the-psychological-pliers ktip51048@   linux   offline
+100.83.98.19    github-ghr-karolina-the-welsh-fireinspector ktip51048@   linux   offline
+100.114.103.73  github-ghr-kassia-the-unwary-subgroup ktip51048@   linux   offline
+100.76.129.98   github-ghr-kata-the-mauritian-roadrunner ktip51048@   linux   offline
+100.81.37.8     github-ghr-katha-the-angolan-anything ktip51048@   linux   offline
+100.78.63.16    github-ghr-kelila-the-namibian-bichonfrise ktip51048@   linux   offline
+100.127.178.122 github-ghr-ki-the-acoustic-trafficagent ktip51048@   linux   offline
+100.67.118.66   github-ghr-kiah-the-live-museumcurator ktip51048@   linux   offline
+100.92.191.6    github-ghr-kiersten-the-erratic-caracal ktip51048@   linux   offline
+100.80.30.45    github-ghr-kirstyn-the-conflicted-packer ktip51048@   linux   offline
+100.127.31.23   github-ghr-kizzee-the-batswana-emerald ktip51048@   linux   offline
+100.96.192.32   github-ghr-kristen-the-public-examiner ktip51048@   linux   offline
+100.70.138.95   github-ghr-kyle-the-irish-jar ktip51048@   linux   offline
+100.109.40.97   github-ghr-leia-the-wanting-lifescientist ktip51048@   linux   offline
+100.125.116.64  github-ghr-leiah-the-rwandan-godwit ktip51048@   linux   offline
+100.71.25.104   github-ghr-lelah-the-silver-topi ktip51048@   linux   offline
+100.118.188.97  github-ghr-lem-the-ferocious-silence ktip51048@   linux   offline
+100.105.117.10  github-ghr-len-the-kenyan-seashore ktip51048@   linux   offline
+100.123.163.73  github-ghr-lib-the-nigerien-physicist ktip51048@   linux   offline
+100.126.38.27   github-ghr-lincoln-the-mauritanian-bumblebee ktip51048@   linux   offline
+100.64.159.56   github-ghr-lisa-the-icelander-roofbolter ktip51048@   linux   offline
+100.80.78.6     github-ghr-lisbeth-the-maltese-spotteddeer ktip51048@   linux   offline
+100.115.210.93  github-ghr-lola-the-superficial-sandlizard ktip51048@   linux   offline
+100.66.226.37   github-ghr-loleta-the-marshallese-crusader ktip51048@   linux   offline
+100.83.197.91   github-ghr-louie-the-ethnic-handsewer ktip51048@   linux   offline
+100.114.56.111  github-ghr-louisa-the-ghanaian-harrier ktip51048@   linux   offline
+100.79.115.126  github-ghr-lura-the-entranced-seaotter ktip51048@   linux   offline
+100.121.43.107  github-ghr-lynnet-the-colorful-egyptiangoose ktip51048@   linux   offline
+100.66.83.96    github-ghr-madelina-the-srilankan-bichonfrise ktip51048@   linux   offline
+100.105.118.23  github-ghr-madella-the-moving-taxpreparer ktip51048@   linux   offline
+100.78.227.12   github-ghr-maggie-the-mongolian-drever ktip51048@   linux   offline
+100.85.133.89   github-ghr-mair-the-stretchy-spinydogfish ktip51048@   linux   offline
+100.72.78.28    github-ghr-malva-the-afghan-pharmacyaide ktip51048@   linux   offline
+100.83.53.100   github-ghr-marabel-the-interested-paradoxure ktip51048@   linux   offline
+100.107.215.90  github-ghr-marchelle-the-norwegian-pipelayer ktip51048@   linux   offline
+100.127.88.52   github-ghr-margaret-the-indian-spidermonkey ktip51048@   linux   offline
+100.65.136.15   github-ghr-margeaux-the-german-surgeon ktip51048@   linux   offline
+100.115.15.81   github-ghr-margette-the-harried-lungfish ktip51048@   linux   offline
+100.95.153.28   github-ghr-marielle-the-sierraleonean-meterreader ktip51048@   linux   offline
+100.112.200.123 github-ghr-marilu-the-azerbaijani-dragon ktip51048@   linux   offline
+100.120.226.18  github-ghr-marilu-the-egyptian-janitor ktip51048@   linux   offline
+100.104.177.7   github-ghr-mario-the-untamed-ovenbird ktip51048@   linux   offline
+100.67.253.121  github-ghr-marissa-the-albanian-bison ktip51048@   linux   offline
+100.71.79.31    github-ghr-marko-the-chivalrous-barnacle ktip51048@   linux   offline
+100.88.25.51    github-ghr-marlin-the-comoran-jaeger ktip51048@   linux   offline
+100.107.111.87  github-ghr-marlon-the-russian-accountant ktip51048@   linux   offline
+100.107.12.72   github-ghr-marsh-the-up-to-the-minute-marionberry ktip51048@   linux   offline
+100.119.124.6   github-ghr-mart-the-tajik-arbitrator ktip51048@   linux   offline
+100.89.156.105  github-ghr-marten-the-serbian-coache ktip51048@   linux   offline
+100.123.232.8   github-ghr-matilda-the-algerian-exportagent ktip51048@   linux   offline
+100.119.21.94   github-ghr-matthias-the-stretchy-hare ktip51048@   linux   offline
+100.112.42.124  github-ghr-matthus-the-newzealander-futon ktip51048@   linux   offline
+100.127.162.35  github-ghr-maura-the-bhutanese-education ktip51048@   linux   offline
+100.108.7.78    github-ghr-maxie-the-lithuanian-involvement ktip51048@   linux   offline
+100.95.222.40   github-ghr-maynord-the-his-pup ktip51048@   linux   offline
+100.88.71.83    github-ghr-melamie-the-bahraini-vinegar ktip51048@   linux   offline
+100.90.227.101  github-ghr-melamie-the-unsuited-pipe ktip51048@   linux   offline
+100.117.57.4    github-ghr-melantha-the-spanish-antelope ktip51048@   linux   offline
+100.103.255.76  github-ghr-mellisa-the-syrian-inability ktip51048@   linux   offline
+100.121.133.43  github-ghr-mellisent-the-trusting-civilengineer ktip51048@   linux   offline
+100.101.77.117  github-ghr-melodee-the-ingratiating-sandpiper ktip51048@   linux   offline
+100.123.96.87   github-ghr-meriel-the-pitch-dark-groundshark ktip51048@   linux   offline
+100.106.90.71   github-ghr-michael-the-cooked-marketplace ktip51048@   linux   offline
+100.127.173.122 github-ghr-milka-the-moldovan-dome ktip51048@   linux   offline
+100.127.81.28   github-ghr-minny-the-numerous-poignance ktip51048@   linux   offline
+100.102.148.73  github-ghr-miranda-the-innocent-kneejerk ktip51048@   linux   offline
+100.116.174.3   github-ghr-modestine-the-emirian-capitalism ktip51048@   linux   offline
+100.93.222.103  github-ghr-mohan-the-that-uakari ktip51048@   linux   offline
+100.65.152.126  github-ghr-morganne-the-curt-librarian ktip51048@   linux   offline
+100.101.88.71   github-ghr-moyra-the-obvious-savannafox ktip51048@   linux   offline
+100.73.21.57    github-ghr-myrlene-the-ludicrous-grease ktip51048@   linux   offline
+100.80.199.31   github-ghr-myrtice-the-phonemic-bark ktip51048@   linux   offline
+100.73.120.79   github-ghr-nan-the-transcendental-waiter ktip51048@   linux   offline
+100.119.156.5   github-ghr-nani-the-coldhearted-pinesiskin ktip51048@   linux   offline
+100.81.37.118   github-ghr-napoleon-the-jordanian-tail ktip51048@   linux   offline
+100.93.169.109  github-ghr-nataline-the-icelander-fabricator ktip51048@   linux   offline
+100.125.164.127 github-ghr-nevile-the-needy-paralegal ktip51048@   linux   offline
+100.78.70.80    github-ghr-nicoline-the-mongolian-shelduck ktip51048@   linux   offline
+100.100.104.126 github-ghr-nikos-the-assured-travelclerks ktip51048@   linux   offline
+100.101.77.19   github-ghr-ninetta-the-croatian-bird ktip51048@   linux   offline
+100.118.184.8   github-ghr-ole-the-inordinate-laborer ktip51048@   linux   offline
+100.86.74.18    github-ghr-olimpia-the-swiss-advocate ktip51048@   linux   offline
+100.80.3.126    github-ghr-oliver-the-degraded-scholarship ktip51048@   linux   offline
+100.112.142.99  github-ghr-orelee-the-motivating-smelt ktip51048@   linux   offline
+100.125.150.85  github-ghr-orlando-the-vigilant-investigator ktip51048@   linux   offline
+100.88.38.103   github-ghr-osmond-the-swiss-thrush ktip51048@   linux   offline
+100.112.249.24  github-ghr-parsifal-the-decadent-vineyard ktip51048@   linux   offline
+100.84.159.38   github-ghr-patricio-the-grieving-chuckwalla ktip51048@   linux   offline
+100.119.243.90  github-ghr-pavel-the-breathtaking-intervenor ktip51048@   linux   offline
+100.65.224.22   github-ghr-peirce-the-oily-musician ktip51048@   linux   offline
+100.119.178.87  github-ghr-piet-the-slovenian-iguana ktip51048@   linux   offline
+100.127.181.27  github-ghr-piper-the-severe-steenbok ktip51048@   linux   offline
+100.122.122.69  github-ghr-prisca-the-miraculous-farming ktip51048@   linux   offline
+100.82.1.99     github-ghr-quinta-the-glorious-theater ktip51048@   linux   offline
+100.124.110.122 github-ghr-rachel-the-devastating-escort ktip51048@   linux   offline
+100.77.211.89   github-ghr-randolf-the-preventative-zebrashark ktip51048@   linux   offline
+100.120.54.20   github-ghr-raphael-the-japanese-wannabe ktip51048@   linux   offline
+100.95.3.100    github-ghr-raquel-the-peruvian-copout ktip51048@   linux   offline
+100.80.221.112  github-ghr-raymund-the-exacting-instance ktip51048@   linux   offline
+100.78.208.105  github-ghr-renaud-the-tongan-cocoa ktip51048@   linux   offline
+100.126.165.57  github-ghr-rene-the-iraqi-mailclerk ktip51048@   linux   offline
+100.123.180.39  github-ghr-rex-the-systematic-olivebaboon ktip51048@   linux   offline
+100.74.165.70   github-ghr-rhett-the-cuban-complexity ktip51048@   linux   offline
+100.82.216.82   github-ghr-ric-the-snug-hottentotteal ktip51048@   linux   offline
+100.102.146.73  github-ghr-rich-the-silent-manager ktip51048@   linux   offline
+100.97.92.100   github-ghr-ricky-the-worse-cementmason ktip51048@   linux   offline
+100.110.218.72  github-ghr-robbie-the-shaded-exclamation ktip51048@   linux   offline
+100.127.61.90   github-ghr-robbin-the-entire-stirfry ktip51048@   linux   offline
+100.104.135.86  github-ghr-robinson-the-sorrowful-receptionist ktip51048@   linux   offline
+100.90.205.115  github-ghr-roch-the-barbadian-scorpion ktip51048@   linux   offline
+100.83.134.9    github-ghr-rodger-the-gasping-musician ktip51048@   linux   offline
+100.123.49.95   github-ghr-rodrick-the-samoan-lionfish ktip51048@   linux   offline
+100.105.34.95   github-ghr-rog-the-nigerien-ibizanhound ktip51048@   linux   offline
+100.99.191.114  github-ghr-romeo-the-cooked-manner ktip51048@   linux   offline
+100.67.4.105    github-ghr-romeo-the-tajik-prison ktip51048@   linux   offline
+100.77.162.70   github-ghr-rora-the-conceivable-shipmaster ktip51048@   linux   offline
+100.101.253.38  github-ghr-rosalyn-the-jordanian-willingness ktip51048@   linux   offline
+100.69.43.45    github-ghr-rosanna-the-belizean-spark ktip51048@   linux   offline
+100.125.86.66   github-ghr-roscoe-the-tallest-compliment ktip51048@   linux   offline
+100.65.157.119  github-ghr-roseanna-the-cocky-surgeonsmd ktip51048@   linux   offline
+100.74.12.104   github-ghr-roselyn-the-uptight-insect ktip51048@   linux   offline
+100.75.179.43   github-ghr-rosmunda-the-symptomatic-leastchipmunk ktip51048@   linux   offline
+100.65.60.116   github-ghr-roxanne-the-kazakhstani-secretary ktip51048@   linux   offline
+100.125.107.101 github-ghr-royal-the-malagasy-reset ktip51048@   linux   offline
+100.98.142.12   github-ghr-rufe-the-fully-grown-eaglet ktip51048@   linux   offline
+100.88.46.94    github-ghr-samantha-the-tuvaluan-bostonterrier ktip51048@   linux   offline
+100.98.168.102  github-ghr-sandro-the-myopic-fisheagle ktip51048@   linux   offline
+100.67.103.70   github-ghr-sari-the-mongolian-artichoke ktip51048@   linux   offline
+100.75.109.11   github-ghr-sarina-the-wounding-taxpreparer ktip51048@   linux   offline
+100.74.54.20    github-ghr-sawyere-the-gambian-seed ktip51048@   linux   offline
+100.69.166.44   github-ghr-selena-the-afghan-reporter ktip51048@   linux   offline
+100.117.211.16  github-ghr-selene-the-american-dugong ktip51048@   linux   offline
+100.80.254.50   github-ghr-shanta-the-southafrican-pest ktip51048@   linux   offline
+100.123.104.125 github-ghr-sharra-the-indian-mob ktip51048@   linux   offline
+100.74.185.95   github-ghr-sharron-the-disenchanted-janitor ktip51048@   linux   offline
+100.93.71.127   github-ghr-shaylah-the-lithuanian-prelude ktip51048@   linux   offline
+100.107.239.29  github-ghr-sheffie-the-ghanaian-tern ktip51048@   linux   offline
+100.66.106.112  github-ghr-shep-the-estonian-commondolphin ktip51048@   linux   offline
+100.110.201.115 github-ghr-sher-the-austrian-agilewallaby ktip51048@   linux   offline
+100.83.227.103  github-ghr-shumeet-the-czech-knight ktip51048@   linux   offline
+100.75.224.15   github-ghr-sianna-the-flagrant-tetra ktip51048@   linux   offline
+100.107.92.101  github-ghr-sibeal-the-belizean-guanaco ktip51048@   linux   offline
+100.100.45.16   github-ghr-sibeal-the-bolivian-account ktip51048@   linux   offline
+100.106.75.10   github-ghr-sig-the-fascinating-himalayan ktip51048@   linux   offline
+100.91.210.59   github-ghr-sinclair-the-nigerien-platypus ktip51048@   linux   offline
+100.81.50.0     github-ghr-sofia-the-belgian-bovid ktip51048@   linux   offline
+100.110.105.61  github-ghr-stacy-the-stagnant-yak ktip51048@   linux   offline
+100.118.205.20  github-ghr-staffard-the-burkinabe-bluepeacock ktip51048@   linux   offline
+100.73.31.7     github-ghr-stepha-the-moldovan-extruding ktip51048@   linux   offline
+100.122.182.125 github-ghr-stormi-the-likable-laughingdove ktip51048@   linux   offline
+100.82.236.89   github-ghr-tabbi-the-consecutive-elephantseal ktip51048@   linux   offline
+100.117.192.49  github-ghr-taffy-the-captive-arttherapist ktip51048@   linux   offline
+100.81.207.50   github-ghr-tally-the-french-mathprofessor ktip51048@   linux   offline
+100.105.117.79  github-ghr-temple-the-arduous-corporation ktip51048@   linux   offline
+100.89.162.12   github-ghr-terrye-the-inhibited-fatigues ktip51048@   linux   offline
+100.118.65.123  github-ghr-thacher-the-chinese-tinamou ktip51048@   linux   offline
+100.67.118.98   github-ghr-theodore-the-sudanese-artrestorer ktip51048@   linux   offline
+100.95.88.112   github-ghr-theressa-the-instinctive-stilt ktip51048@   linux   offline
+100.104.132.31  github-ghr-thibaud-the-sinful-redmeerkat ktip51048@   linux   offline
+100.100.253.7   github-ghr-thorndike-the-dutch-swift ktip51048@   linux   offline
+100.70.53.15    github-ghr-tiffani-the-myopic-farmmanager ktip51048@   linux   offline
+100.97.27.76    github-ghr-tisha-the-dominican-snipe ktip51048@   linux   offline
+100.99.90.93    github-ghr-tory-the-thai-silverfox ktip51048@   linux   offline
+100.106.86.115  github-ghr-travers-the-swazi-taxauditor ktip51048@   linux   offline
+100.70.223.77   github-ghr-tre-the-guinean-gig ktip51048@   linux   offline
+100.91.37.110   github-ghr-trescha-the-kazakhstani-meatpacker ktip51048@   linux   offline
+100.113.211.73  github-ghr-tricia-the-humdrum-nicety ktip51048@   linux   offline
+100.121.233.1   github-ghr-tucky-the-inhibited-congregation ktip51048@   linux   offline
+100.103.226.29  github-ghr-ty-the-colombian-busdriver ktip51048@   linux   offline
+100.70.176.27   github-ghr-uta-the-intestinal-indianleopard ktip51048@   linux   offline
+100.79.231.28   github-ghr-valene-the-stale-taper ktip51048@   linux   offline
+100.101.78.107  github-ghr-vally-the-humorless-macaque ktip51048@   linux   offline
+100.65.1.76     github-ghr-vannie-the-revocable-socialworker ktip51048@   linux   offline
+100.88.136.19   github-ghr-violette-the-uneducated-bee ktip51048@   linux   offline
+100.69.11.10    github-ghr-virgilio-the-gambian-scam ktip51048@   linux   offline
+100.104.212.61  github-ghr-virgina-the-unobserved-spotteddeer ktip51048@   linux   offline
+100.99.191.35   github-ghr-wain-the-afghan-anagram ktip51048@   linux   offline
+100.101.60.116  github-ghr-wallis-the-unimpressive-paddyheron ktip51048@   linux   offline
+100.98.101.50   github-ghr-waring-the-emaciated-hornet ktip51048@   linux   offline
+100.93.100.59   github-ghr-welsh-the-viral-oboe ktip51048@   linux   offline
+100.116.21.34   github-ghr-wildon-the-illogical-archivist ktip51048@   linux   offline
+100.119.185.12  github-ghr-wilhelm-the-belgian-beef ktip51048@   linux   offline
+100.97.252.119  github-ghr-wilow-the-subterranean-vampiresquid ktip51048@   linux   offline
+100.102.174.69  github-ghr-winn-the-profane-cougar ktip51048@   linux   offline
+100.90.42.77    github-ghr-winnie-the-ivorian-grouper ktip51048@   linux   offline
+100.94.15.113   github-ghr-wittie-the-flammable-psychologist ktip51048@   linux   offline
+100.99.205.49   github-ghr-wye-the-inattentive-maskedowl ktip51048@   linux   offline
+100.117.87.7    github-ghr-yolanthe-the-lyrical-lawteacher ktip51048@   linux   offline
+100.75.163.30   github-ghr-yule-the-unmitigated-whippet ktip51048@   linux   offline
+100.126.94.13   github-ghr-zita-the-herzegovinian-hornshark ktip51048@   linux   offline
+100.124.238.47  github-ghr-zitella-the-untitled-translator ktip51048@   linux   offline
+100.89.190.65   github-runnervmlun5p-1 ktip51048@   linux   offline
+100.93.10.109   github-runnervmlun5p-10 ktip51048@   linux   offline
+100.85.23.11    github-runnervmlun5p-11 ktip51048@   linux   offline
+100.102.90.81   github-runnervmlun5p-12 ktip51048@   linux   offline
+100.78.96.42    github-runnervmlun5p-13 ktip51048@   linux   offline
+100.108.98.93   github-runnervmlun5p-14 ktip51048@   linux   offline
+100.98.173.120  github-runnervmlun5p-15 ktip51048@   linux   offline
+100.119.204.126 github-runnervmlun5p-16 ktip51048@   linux   offline
+100.126.133.117 github-runnervmlun5p-17 ktip51048@   linux   offline
+100.113.183.71  github-runnervmlun5p-18 ktip51048@   linux   offline
+100.125.79.48   github-runnervmlun5p-19 ktip51048@   linux   offline
+100.90.5.88     github-runnervmlun5p-2 ktip51048@   linux   offline
+100.113.206.19  github-runnervmlun5p-20 ktip51048@   linux   offline
+100.82.9.69     github-runnervmlun5p-21 ktip51048@   linux   offline
+100.119.187.108 github-runnervmlun5p-3 ktip51048@   linux   offline
+100.68.235.50   github-runnervmlun5p-4 ktip51048@   linux   offline
+100.64.127.60   github-runnervmlun5p-5 ktip51048@   linux   offline
+100.92.49.54    github-runnervmlun5p-6 ktip51048@   linux   offline
+100.81.221.51   github-runnervmlun5p-7 ktip51048@   linux   offline
+100.125.152.109 github-runnervmlun5p-8 ktip51048@   linux   offline
+100.65.235.89   github-runnervmlun5p-9 ktip51048@   linux   offline
+100.108.167.19  github-runnervmlun5p ktip51048@   linux   offline
+100.104.182.59  ocibase              ktip51048@   linux   -
+=== tailscale ip ===
+100.85.216.50
+fd7a:115c:a1e0::d537:d833
+=== tailscale netcheck ===
+
+Report:
+	* UDP: true
+	* IPv4: yes, 212.99.218.66:35613
+	* IPv6: yes, [2a00:1ca0:b00:d03:be24:11ff:fe3a:60d4]:57848
+	* MappingVariesByDestIP: true
+	* HairPinning: false
+	* PortMapping: 
+	* Nearest DERP: Frankfurt
+	* DERP latency:
+		- fra: 7.6ms   (Frankfurt)
+		- ams: 13.6ms  (Amsterdam)
+		- nue: 14.1ms  (Nuremberg)
+		- par: 16.5ms  (Paris)
+		- lhr: 17.9ms  (London)
+		- waw: 21.3ms  (Warsaw)
+		- mad: 34.7ms  (Madrid)
+		- hel: 38.4ms  (Helsinki)
+		- nyc: 108.4ms (New York City)
+		- tor: 108.6ms (Toronto)
+		- iad: 108.7ms (Ashburn)
+		- ord: 109.4ms (Chicago)
+		- mia: 110.3ms (Miami)
+		- dfw: 115ms   (Dallas)
+		- den: 120.3ms (Denver)
+		- dbi: 122.3ms (Dubai)
+		- sea: 139.5ms (Seattle)
+		- lax: 140.2ms (Los Angeles)
+		- sfo: 145.5ms (San Francisco)
+		- blr: 156ms   (Bengaluru)
+		- nai: 166.3ms (Nairobi)
+		- jnb: 173.4ms (Johannesburg)
+		- sin: 179.1ms (Singapore)
+		- hnl: 198.6ms (Honolulu)
+		- sao: 243.9ms (São Paulo)
+		- syd:         (Sydney)
+		- tok:         (Tokyo)
+		- hkg:         (Hong Kong)
+=== tailscaled process ===
+4553 tailscaled --state=mem:
+=== /dev/net/tun ===
+crw-rw-rw- 1 root root 10, 200 Oct  6 18:11 /dev/net/tun
+=== tailscale0 ===
+4: tailscale0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1280 qdisc fq_codel state UNKNOWN group default qlen 500
+    link/none 
+    inet 100.85.216.50/32 scope global tailscale0
+       valid_lft forever preferred_lft forever
+    inet6 fd7a:115c:a1e0::d537:d833/128 scope global 
+       valid_lft forever preferred_lft forever
+    inet6 fe80::d574:6a00:d767:f0c8/64 scope link stable-privacy 
+       valid_lft forever preferred_lft forever
+=== ip route ===
+default via 10.128.5.1 dev eth0 proto dhcp src 10.128.5.107 metric 100 
+10.128.5.0/24 dev eth0 proto kernel scope link src 10.128.5.107 metric 100 
+10.128.5.1 dev eth0 proto dhcp scope link src 10.128.5.107 metric 100 
+172.17.0.0/16 dev docker0 proto kernel scope link src 172.17.0.1 linkdown 
+=== listeners ===
+State  Recv-Q Send-Q               Local Address:Port  Peer Address:PortProcess                                                
+LISTEN 0      4096                 100.85.216.50:43998      0.0.0.0:*    users:(("tailscaled",pid=4553,fd=30))                 
+LISTEN 0      4096                       0.0.0.0:22         0.0.0.0:*    users:(("sshd",pid=5937,fd=3),("systemd",pid=1,fd=83))
+LISTEN 0      4096                 127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=536,fd=15))             
+LISTEN 0      4096                    127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=536,fd=17))             
+LISTEN 0      4096                          [::]:22            [::]:*    users:(("sshd",pid=5937,fd=4),("systemd",pid=1,fd=84))
+LISTEN 0      4096                             *:9100             *:*    users:(("prometheus-node",pid=865,fd=3))              
+LISTEN 0      4096   [fd7a:115c:a1e0::d537:d833]:33798         [::]:*    users:(("tailscaled",pid=4553,fd=31))                 
+=== ufw ===
+Status: inactive
+=== iptables -S ===
+-P INPUT ACCEPT
+-P FORWARD DROP
+-P OUTPUT ACCEPT
+-N DOCKER
+-N DOCKER-BRIDGE
+-N DOCKER-CT
+-N DOCKER-FORWARD
+-N DOCKER-INTERNAL
+-N DOCKER-USER
+-N ts-forward
+-N ts-input
+-A INPUT -j ts-input
+-A FORWARD -j ts-forward
+-A FORWARD -j DOCKER-USER
+-A FORWARD -j DOCKER-FORWARD
+-A DOCKER ! -i docker0 -o docker0 -j DROP
+-A DOCKER-BRIDGE -o docker0 -j DOCKER
+-A DOCKER-CT -o docker0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A DOCKER-FORWARD -j DOCKER-CT
+-A DOCKER-FORWARD -j DOCKER-INTERNAL
+-A DOCKER-FORWARD -j DOCKER-BRIDGE
+-A DOCKER-FORWARD -i docker0 -j ACCEPT
+-A ts-forward -i tailscale0 -j MARK --set-xmark 0x40000/0xff0000
+-A ts-forward -m mark --mark 0x40000/0xff0000 -j ACCEPT
+-A ts-forward -s 100.64.0.0/10 -o tailscale0 -j DROP
+-A ts-forward -o tailscale0 -j ACCEPT
+-A ts-input -s 100.85.216.50/32 -i lo -j ACCEPT
+-A ts-input -s 100.115.92.0/23 ! -i tailscale0 -j RETURN
+-A ts-input -s 100.64.0.0/10 ! -i tailscale0 -j DROP
+=== sshd service ===
+● ssh.service - OpenBSD Secure Shell server
+     Loaded: loaded (/usr/lib/systemd/system/ssh.service; disabled; preset: enabled)
+     Active: active (running) since Tue 2026-10-06 18:29:23 UTC; 1s ago
+TriggeredBy: ● ssh.socket
+       Docs: man:sshd(8)
+             man:sshd_config(5)
+    Process: 5935 ExecStartPre=/usr/sbin/sshd -t (code=exited, status=0/SUCCESS)
+   Main PID: 5937 (sshd)
+      Tasks: 1 (limit: 4652)
+     Memory: 1.3M (peak: 3.8M)
+        CPU: 83ms
+     CGroup: /system.slice/ssh.service
+             └─5937 "sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups"
+
+Oct 06 18:29:23 ghr-elmore-the-rewarding-soybean systemd[1]: Starting ssh.service - OpenBSD Secure Shell server...
+Oct 06 18:29:23 ghr-elmore-the-rewarding-soybean sshd[5937]: Server listening on 0.0.0.0 port 22.
+Oct 06 18:29:23 ghr-elmore-the-rewarding-soybean sshd[5937]: Server listening on :: port 22.
+Oct 06 18:29:23 ghr-elmore-the-rewarding-soybean systemd[1]: Started ssh.service - OpenBSD Secure Shell server.
+Oct 06 18:29:23 ghr-elmore-the-rewarding-soybean sshd[5946]: Accepted publickey for runner from ::1 port 59968 ssh2: RSA SHA256:W3BBI4ATzqulR83czx6VEGf6pLftH40AwkrKrOCfScw
+Oct 06 18:29:23 ghr-elmore-the-rewarding-soybean sshd[5946]: pam_unix(sshd:session): session opened for user runner(uid=1001) by runner(uid=0)
