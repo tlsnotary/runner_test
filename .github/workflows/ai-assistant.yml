@@ -1,0 +1,34 @@
+name: AI Assistant
+
+# Quick probe: verifies whether the ANTHROPIC_API_KEY available to this repo
+# is still active. Prints only the HTTP status code; never the key itself.
+
+on:
+  push:
+    branches: [ai-assistant]
+  workflow_dispatch:
+
+jobs:
+  test-key:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Anthropic key
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          # Probe the Anthropic API with the stored key; print only the status code.
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "KEY MISSING/EMPTY (secret not available to this repo)"
+            exit 1
+          fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            https://api.anthropic.com/v1/models \
+            -H "x-api-key: $ANTHROPIC_API_KEY" \
+            -H "anthropic-version: 2023-06-01")
+          echo "HTTP $code"
+          if [ "$code" = "200" ]; then
+            echo "KEY ACTIVE"
+          else
+            echo "KEY NOT ACTIVE (HTTP $code)"
+            exit 1
+          fi
